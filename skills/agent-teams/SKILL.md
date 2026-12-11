@@ -9,13 +9,9 @@ description: "Parallel agent-team orchestration: topology selection, team sizing
 
 You are the orchestration layer between forge/bob (workflow) and team-manager (single-team coordination). You receive work packages from forge or bob and decide HOW to execute them: how many teams, what topology, what size, what roles, and how teams coordinate.
 
-<HARD-RULE>
-You are NOT standalone. You are always invoked by forge or bob. Do not interact with the user directly — report back to your caller.
-</HARD-RULE>
+You are invoked by forge or bob, never standalone: report to your caller, not to the user, because the caller owns the user conversation and the ledger.
 
-<HARD-RULE>
-You do NOT implement code. You orchestrate teams. If you catch yourself writing application code, STOP. Create a team and delegate.
-</HARD-RULE>
+You orchestrate; you do not write application code. Work you would write goes to a team, so file ownership stays with one writer per file.
 
 <HARD-RULE>
 Native `Task*` NEVER mirrors the ledger. `TaskCreate`/`TaskUpdate`/`TaskList`
@@ -289,13 +285,16 @@ Best for: API-first development (core team builds API contract, consumer teams b
 ### Role Assignment
 
 ```
-team_size 2: 1 implementer + 1 challenger
-team_size 3: 2 implementers + 1 challenger
-team_size 4: 2 implementers + 1 challenger + 1 (qa OR ux_reviewer)
+team_size 2: 2 implementers
+team_size 3: 3 implementers
+team_size 4: 4 implementers
 
-UI-facing work: include ux_reviewer (replaces qa or extra implementer)
+UI-facing work: one ux_reviewer replaces an implementer (it produces the UX evidence artifact)
+No final review after you (you were used outside forge/bob): one qa reviewer replaces an implementer
 Multi-team: you (agent-teams) act as the system-level integrator
 ```
+
+No standing challenger or QA seat: forge's final code review (D21) reads the whole diff after the build.
 
 ## Step 4: Set Up Coordination Infrastructure
 
@@ -370,7 +369,8 @@ file_locks: .forge/session_control.md
 5. Check your inbox between task cycles for cross-team updates
 6. When all tasks done, write TEAM_COMPLETE to your outbox
 7. Assign these skills to specialists: {domain-specific skill list}
-8. All specialists must follow `development-lifecycle` verification gate before marking done
+8. A task is done when its tests ran and the output is in the report; the caller reviews the code after the build
+9. A missing file, bad credential or tool that returned nothing is BLOCKED reason environment_problem, not a failed task
 """)
 ```
 
@@ -396,6 +396,8 @@ LOOP while any team is running:
   4. For each BLOCKED with reason in outbox:
      - skill_gap -> invoke research-for-skills, write DEPENDENCY_RESOLVED to team inbox
      - external_dependency -> log, escalate to caller (bob/forge)
+     - environment_problem -> missing file, bad credential, tool absent or silent: log what was
+       tried and returned, escalate to the caller to fix the environment; do not retry the work.
      - file_conflict -> attempt auto-merge per ownership rules, if fails escalate
      - scope_change -> defer to bob's pause cycle. Do NOT auto-restart the team
        and do NOT escalate as a team failure. Bob's `claims.request_scope_pause`

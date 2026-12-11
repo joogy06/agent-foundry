@@ -29,6 +29,7 @@ After convergence:
 - Save to `docs/plans/YYYY-MM-DD-<topic>-design.md`
 - **Required section `## Done when`** (#313): numbered, checkable criteria `DW-1…DW-n`, filled from the Step 3 success criteria. A criterion that spans WPs is marked `(integration)` and is verified at finalize, never by one WP. It is frozen with the design (plan_hash / signed-map bindings cover it): bob writes WP criteria but never changes a DW
 - **Required `**Purpose:**` line at the top** (#345): the outcome the cycle exists for, one sentence. It quotes the owner, or is labelled `lead-inferred` and is then challengeable like any other inferred constraint
+- **Optional `**Runs where:**` line beside it**: the deploy environment and how it differs from the dev host (OS, runtime versions, paths, network, permissions, scheduler). Reviewer and bob briefs copy it; without it they fall back to the deploy section of `PROJECT.md`, else `none stated`
 - **Every constraint is labelled** (#345): `owner-stated: "<quote>"` or `lead-inferred`. A constraint that adds to what the owner said is `lead-inferred` even when it seems implied. **The label travels:** wherever a constraint is copied (a bob brief, a reviewer brief, project memory) it keeps its label
 - Existing docs are not rewritten retroactively. Where a review runs with no design doc (a standalone bob run, direct edits), the reviewer brief says `Purpose: none stated`; goal-fit is skipped and the report says so
 - Update `history.md` and `index.md`

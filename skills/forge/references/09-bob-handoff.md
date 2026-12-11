@@ -1,6 +1,6 @@
 # Forge reference — bob handoff
 
-Checklist step 9 — previous: step 8d, the hard rules checkpoint; next: step 10, wait for bob, then step 11, final integration.
+Checklist step 9 — previous: step 8c, the user's spec approval; next: step 10, wait for bob, then step 11, final integration.
 When this file is read, return to the SKILL.md checklist.
 
 ## Contents
@@ -24,6 +24,8 @@ Execute this approved design.
 
 Design document: [PATH_TO_DESIGN_DOC]
 Project root: [PROJECT_DIR]
+Purpose: [the design doc's Purpose line, verbatim, or "none stated"]
+Runs where: [the design doc's Runs where line, else the deploy section of PROJECT.md, else "none stated"]
 
 Goal: [OUTCOME, FOR WHOM, WHY — one or two sentences]
 Non-goals: [the design's out-of-scope list; what must not change]
@@ -33,6 +35,8 @@ Open questions: if one would lead to materially different work, return it ONCE a
   allowance in the cycle directory, bob writes nothing when it asks]
 Done when: the design's `## Done when` DW-1…DW-n hold (WPs `covers` them; integration DWs at finalize).
 Stop when: done-when holds, or you are blocked (state the blocker).
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s for this run, counted from when you start; finish early if done.
 Brief block: skills/_meta/spawn-brief.md
 
 Contract map (required if design introduces components):

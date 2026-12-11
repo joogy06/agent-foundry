@@ -368,6 +368,32 @@ class SkillEntryFile(unittest.TestCase):
             self.assertIn(phrase, brief)
         self.assertNotIn("none is worth repairing", brief)
 
+    def test_keep_current_the_skill_documents_the_current_version_as_a_variant(self):
+        # docs/plans/2026-12-02-evidence-grade-and-keep-current-design.md, 2b (DW-4).
+        text = " ".join((_SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+        for phrase in ("## The current version as one more variant",
+                       "captured as one more unlabelled variant",
+                       "held to the same neutral floor and compared on the same rubric",
+                       "no tells are read for it",
+                       "the critic is not told which variant is the current one",
+                       "the outcome is **keep current**",
+                       "become suggestions to the user, not a re-make brief"):
+            self.assertIn(phrase, text)
+
+    def test_keep_current_the_critic_references_never_name_the_current_version(self):
+        # The references are inlined whole into a critic's brief: they must not say which variant is current.
+        for path in sorted((_SKILL / "references").glob("*.md")):
+            text = " ".join(path.read_text(encoding="utf-8").lower().split())
+            for word in ("incumbent", "current version", "keep current", "live page", "existing page"):
+                self.assertNotIn(word, text, f"{path.name}: {word}")
+
+    def test_keep_current_a_variant_with_no_contract_has_no_tells_and_can_win(self):
+        brief = " ".join((_SKILL / "references" / "critic-brief.md").read_text(encoding="utf-8").split())
+        self.assertIn("A variant may come with no direction contract. It made no promises, so it has no tells", brief)
+        self.assertIn("and it can win", brief)
+        rubric = " ".join((_SKILL / "references" / "rubric.md").read_text(encoding="utf-8").split())
+        self.assertIn("A variant with no direction contract has no tells at all", rubric)
+
     def test_the_skill_passes_the_skill_audit_and_the_frontmatter_lint(self):
         audit = _TREE / "skills" / "_meta" / "skill_audit.py"
         lint = _TREE / "skills" / "_meta" / "frontmatter_lint.py"

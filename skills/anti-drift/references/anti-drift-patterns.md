@@ -25,7 +25,7 @@ Positive instructions decay; negative ones survive.
 **Source**: Applied AI Hub research, prompt engineering communities.
 
 **How to apply**:
-- Rewrite hard-rules-checklist.md in the negative
+- Rewrite the global rules in the negative
 - Convert "Apply TDD" → "NEVER mark a feature complete without a passing test"
 - Convert "Use forge for design" → "NEVER skip forge for design tasks"
 

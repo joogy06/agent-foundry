@@ -2,7 +2,7 @@
 """studio.py -- #352 (studio-runner): the one entry point of the creative studio.
 
     studio.py plan     --profile NAME|FILE --brief FILE --mode full|light [--name SLUG] [--budget N]
-                       [--run-root DIR] [--skills-root DIR] [--json]
+                       [--incumbent PATH] [--run-root DIR] [--skills-root DIR] [--json]
     studio.py brief    --run RUN
     studio.py distance --run RUN [--function ID]
     studio.py capture  --run RUN [--variant variant-N] [--timeout S]     rendered work
@@ -19,6 +19,17 @@ prints the agent count, writes the briefs, checks the distance between the rival
 the captures (rendered work) or the claim check (written work), writes and checks the verdict
 record and writes the hand-over. It spawns nothing: the main loop spawns the agents, in the order
 the plan lists.
+
+KEEP CURRENT. When the work replaces something that exists, `plan --incumbent PATH` (a file, or a
+directory holding the piece's output file) adds the current version as one more unlabelled variant
+under the reserved seat `incumbent`. No maker is spawned for it: the runner copies it into its
+variant directory. It is captured, claim-checked and judged like any variant; `distance` skips it,
+because it has no direction contract. No brief names it. When it wins, the verdict records
+`keep_current: true`, the borrow cards become suggestions to the user, the winner's re-make is
+skipped and the hand-over says to keep the current version. The no-award rules are unchanged.
+It is never repaired: a changed one is refused (`incumbent_changed`), one that does not capture
+clean stays in, not eligible, with a note for the user; the finish passes after keep current are
+read-only, and `final/` always belongs to the accepted winner.
 
 WRITTEN WORK has no capture. `claims` runs scripts/studio_claims.py on every draft and files the
 result where a capture would be filed, so the verdict record carries its rows as floor rows; once
@@ -130,7 +141,19 @@ DEFAULT_TIERS = {"constraints": "light", "maker": "complex", "baseline": "comple
 #: Stated once in every run record (and nowhere else in it).
 INDEPENDENCE = ("reduced: every seat of this run is a Claude model, so the critic shares the makers' "
                 "blind spots; no other provider read the work")
-RESERVED_SEATS = ("constraints", "baseline", "critic", "winner", "claim-check")
+RESERVED_SEATS = ("constraints", "baseline", "incumbent", "critic", "winner", "claim-check")
+#: The reserved seat of the current version, when the work replaces something that exists.
+INCUMBENT = "incumbent"
+#: The `when` of the winner's re-make in a run with an incumbent: it is skipped when the incumbent wins.
+NOT_KEEP_CURRENT = "not_keep_current"
+#: Files a studio run writes beside a piece, which a current version taken from an earlier run's
+#: `final/` would carry in: they are a maker's metadata, not the piece, so they are left out of it.
+INHERITED_METADATA = ("direction-contract.md", "remake-notes.md")
+
+
+def inherited_metadata(profile: Dict[str, Any]) -> List[str]:
+    """The top-level file names left out of a current version: the contracts and notes of a maker."""
+    return sorted(set(INHERITED_METADATA) | {f"{function['id']}-contract.md" for function in profile["functions"][1:]})
 
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 _LOAD = re.compile(r"^(?:family:)?[a-z][a-z0-9-]{0,63}$")
@@ -534,7 +557,7 @@ def add_persona(loads: Dict[str, Any], profile: Dict[str, Any], persona: str, sk
 # ---------------------------------------------------------------------------------------------
 
 def compile_plan(profile: Dict[str, Any], mode: str, baseline_due: bool,
-                 budget: Optional[int] = None) -> Dict[str, Any]:
+                 budget: Optional[int] = None, incumbent: bool = False) -> Dict[str, Any]:
     """The whole run as steps, with its agent count. Raises Refused over the cap, Stopped over the budget.
 
     With a budget, nothing conditional is left in the plan that could take the run over it: the
@@ -604,7 +627,9 @@ def compile_plan(profile: Dict[str, Any], mode: str, baseline_due: bool,
             spawn(f"remake-critic:read-{read}", "critic", "remake_round", read=read,
                   brief=f"briefs/critic-read-{read}.md", writes=f"verdicts/read-{read}.json")
     if "winner_remake" not in drops:
-        add("winner-remake", "resume", seat="winner", brief="briefs/winner-remake.md", writes="final/")
+        # With an incumbent, the re-make happens only when a made variant wins: keep current has none.
+        add("winner-remake", "resume", NOT_KEEP_CURRENT if incumbent else "always", seat="winner",
+            brief="briefs/winner-remake.md", writes="final/")
     if "finish" not in drops:
         for step in profile["finish"]:
             spawn(f"finish:{step['id']}", "finish", tier=step.get("tier", "medium"), seat=step["id"],
@@ -638,7 +663,7 @@ def compile_plan(profile: Dict[str, Any], mode: str, baseline_due: bool,
         repairs = max(0, min(repairs, (budget - len(spawns)) // REPAIR_TURNS))
     return {
         "schema_version": PLAN_VERSION, "profile": profile["name"], "mode": mode,
-        "work_kind": profile["work_kind"], "baseline": baseline_due, "reads": reads,
+        "work_kind": profile["work_kind"], "baseline": baseline_due, "incumbent": incumbent, "reads": reads,
         "attached": [function["id"] for function in attached], "claim_seat": claim_seat,
         "final_claim_seat": any(s["id"] == "final-claim-check" for s in steps),
         "agents": {"count": len(spawns), "planned": len(planned), "in_retries": len(spawns) - len(planned),
@@ -687,27 +712,63 @@ def _next_run_number(run_root: Path, profile: str) -> int:
     return _counters(run_root).get(profile, 0) + 1
 
 
+def incumbent_files(source: Path, output: str) -> List[Tuple[Path, str]]:
+    """The files of the current version, as (source file, path inside its variant directory).
+
+    A file is the piece itself and is filed under the piece's output name. A directory is copied
+    whole and must hold that output file. A link anywhere is refused, as in a variant (no_links).
+    Raises Refused; reads nothing but the names and kinds of files."""
+    if source.is_symlink():
+        raise Refused([("incumbent_holds_a_link", "")])
+    if source.is_file():
+        return [(source, output)]
+    if not source.is_dir():
+        raise Refused([("incumbent_missing", "")])
+    files: List[Tuple[Path, str]] = []
+    for base, dirs, names in os.walk(source, followlinks=False):
+        for name in dirs + names:
+            if (Path(base) / name).is_symlink():
+                raise Refused([("incumbent_holds_a_link", "")])
+        for name in names:
+            path = Path(base) / name
+            files.append((path, path.relative_to(source).as_posix()))
+    if not (source / output).is_file():
+        raise Refused([("incumbent_without_output", output)])
+    return sorted(files, key=lambda pair: pair[1])
+
+
 def create_run(profile: Dict[str, Any], profile_path: Path, brief: Dict[str, Any], mode: str, *,
                run_root: Path, skills_root: Path, name: Optional[str] = None,
-               budget: Optional[int] = None, rng: Optional[random.Random] = None) -> Path:
+               budget: Optional[int] = None, rng: Optional[random.Random] = None,
+               incumbent: Optional[Path] = None) -> Path:
     """Everything `plan` does. Nothing is written until every check has passed."""
     if mode not in MODES:
         raise Refused([("mode_unknown", "")])
     if name is not None and not _SLUG.match(name):
         raise Refused([("name_not_a_slug", "")])
+    current = incumbent_files(Path(incumbent), profile["functions"][0]["output"]) if incumbent is not None else None
+    left_out: List[str] = []
+    if current is not None:
+        # A maker's contract or notes from an earlier run is not part of the piece: the critic would read
+        # it as this variant's promises. The piece and its assets are copied; those names are not.
+        metadata = set(inherited_metadata(profile))
+        left_out = sorted(rel for _, rel in current if rel in metadata)
+        current = [(source, rel) for source, rel in current if rel not in metadata]
     loads = resolve_loads(profile, skills_root)
     if "persona" in brief:
         add_persona(loads, profile, brief["persona"], skills_root)
     pack = brief.get(TRUTH_PACK) if isinstance(brief.get(TRUTH_PACK), dict) else None
     run_number = _next_run_number(run_root, profile["name"])
     baseline_due = "baseline" in profile and run_number <= profile["baseline"]["first_runs"]
-    plan = compile_plan(profile, mode, baseline_due, budget)
+    plan = compile_plan(profile, mode, baseline_due, budget, incumbent=current is not None)
 
     rng = rng or random.SystemRandom()
     piece = profile["functions"][0]
     seats = [seat["id"] for seat in piece["seats"]]
     if baseline_due:
         seats.append("baseline")
+    if current is not None:
+        seats.append(INCUMBENT)
     rng.shuffle(seats)
     variant_map = {f"variant-{n}": seat for n, seat in enumerate(seats, 1)}
     # A seat of an attached function is paired with one variant, drawn here and kept in the record.
@@ -735,6 +796,15 @@ def create_run(profile: Dict[str, Any], profile_path: Path, brief: Dict[str, Any
 
     plan.update({"run_id": run_id, "skills_root": str(skills_root), "profile_file": str(profile_path),
                  "profile_sha256": _sha(profile_path), "seats": loads})
+    incumbent_variant = next((v for v, s in variant_map.items() if s == INCUMBENT), None)
+    if current is not None:
+        # The current version is filed as it is; no maker touches it. The copy is what is judged.
+        target = run_dir / "variants" / incumbent_variant
+        for source, rel in current:
+            _mkdir((target / rel).parent)
+            _held(target / rel)
+            shutil.copyfile(source, target / rel)
+        snapshot = source_hash(target)                  # what keep_current means: this content, unchanged
     if pack is not None:
         _write_json(run_dir / TRUTH_PACK_FILE, pack)
         brief = dict(brief, **{TRUTH_PACK: TRUTH_PACK_FILE})
@@ -750,6 +820,9 @@ def create_run(profile: Dict[str, Any], profile_path: Path, brief: Dict[str, Any
         "rivalry": {f["id"]: {"state": "unchecked", "checks": 0} for f in [piece] + active},
         "baseline": ({"due": True, "variant": next(v for v, s in variant_map.items() if s == "baseline"),
                       "ranking": None, "comparison": None} if baseline_due else {"due": False}),
+        "incumbent": ({"present": True, "variant": incumbent_variant, "source": str(incumbent),
+                       "files": len(current), "left_out": left_out, "snapshot_sha256": snapshot,
+                       "eligible": True, "note": None} if current is not None else {"present": False}),
         "captures": {}, "judged": {}, "verdict": {"state": "none", "shown": False},
         "repairs": {"cap": plan["agents"]["repairs"], "used": 0, "allowed_by_user": 0, "log": []},
         "rulings": _no_rulings(),
@@ -843,6 +916,40 @@ class Run:
 
     def closed(self) -> bool:
         return self.record["status"] == "closed"
+
+    @property
+    def incumbent(self) -> Optional[str]:
+        """The variant that holds the current version, or None. Runs from before it read as None."""
+        state = self.record.get("incumbent") or {}
+        return state.get("variant") if state.get("present") else None
+
+    def incumbent_intact(self) -> bool:
+        """The current version is still the content the runner copied in at `plan`. Nobody repairs it:
+        a changed one is no longer the current version, so it can never be kept as one."""
+        snapshot = (self.record.get("incumbent") or {}).get("snapshot_sha256")
+        return bool(self.incumbent) and snapshot is not None and \
+            source_hash(self.dir / "variants" / self.incumbent) == snapshot
+
+
+def refuse_a_changed_incumbent(run: Run, variants: Sequence[str]) -> None:
+    """Refuse to capture or check a current version whose content is not the one taken at `plan`.
+    An unchanged one may be captured again as often as needed: that is a retry, not a repair."""
+    if run.incumbent in variants and not run.incumbent_intact():
+        raise Refused([("incumbent_changed", run.incumbent)])
+
+
+INCUMBENT_NOT_ELIGIBLE = ("the current version did not capture clean, so it stays in the contest but cannot win; "
+                          "no maker repairs it: tell the user. It may be a page that loads from the network, "
+                          "which a capture offline cannot render. Give it as a directory with its files and plan "
+                          "again, or let the user decide")
+
+
+def _mark_incumbent(run: Run, entry: Dict[str, Any]) -> None:
+    """File whether the current version's latest capture leaves it eligible, with the note for the user."""
+    clean = entry["exit"] == 0 and entry["status"] == "ok"
+    run.record["incumbent"].update(eligible=clean, note=None if clean else INCUMBENT_NOT_ELIGIBLE)
+    if not clean:
+        run.event("current version not eligible", status=entry["status"])
 
 
 def _planned_repairs(run: Run) -> int:
@@ -1290,8 +1397,29 @@ def _constraints_brief(run: Run) -> str:
     ])
 
 
-def _finish_brief(run: Run, step: Dict[str, Any]) -> str:
+def _finish_brief(run: Run, step: Dict[str, Any], keep_current: bool = False) -> str:
     seat = run.plan["seats"][step["id"]]
+    if keep_current:
+        # The current version won and is handed over unchanged: a pass reads it and writes findings.
+        return "\n".join([
+            f"# Finish pass: `{step['id']}` (read-only)", "",
+            f"**Goal:** {step['asks']}", "",
+            "**Context:**", "",
+            f"- Run directory: `{run.dir}`",
+            "- The piece is in `final/`. It is the current version, which won this run, and it is handed over "
+            "exactly as it was judged. Read `brief.json` and `constraints.md` for what it must do.",
+            "- Load these skills before you start, each by name: " + ", ".join(f"`{n}`" for n in seat["named"]) + ".", "",
+            "Read-only: do not edit any file in `final/`. Write your findings to "
+            f"`finish/{step['id']}.md`, most serious first, each with where it is and what would fix it. They "
+            "go to the user as suggestions beside the borrow cards; findings of the finish passes are merged and "
+            "nothing is picked between them.", "",
+            "**Non-goals:** changing the piece; editing any file outside `finish/`.", "",
+            "**Open questions:** none may be asked. Decide, note the assumption, proceed.", "",
+            f"**Done when:** `finish/{step['id']}.md` exists and nothing in `final/` changed. The runner checks "
+            "that `final/` is still the judged current version before the hand-over.", "",
+            "**Stop when:** done-when holds, or you are blocked (say by what).", "",
+            "**Report:** the findings file.", "",
+        ])
     return "\n".join([
         f"# Finish pass: `{step['id']}`", "",
         f"**Goal:** {step['asks']}", "",
@@ -1323,6 +1451,15 @@ def _finish_brief(run: Run, step: Dict[str, Any]) -> str:
     ])
 
 
+def _write_finish_briefs(run: Run, keep_current: bool = False, put: Optional[Callable[[str, str], None]] = None) -> None:
+    """The finish briefs of the planned passes: the usual ones, or read-only ones once the current
+    version has won (it is handed over unchanged). Written again whenever a verdict is accepted."""
+    for step in run.profile["finish"]:
+        if any(s["id"] == f"finish:{step['id']}" for s in run.plan["steps"]):
+            (put or (lambda rel, text: _write_text(run.dir / rel, text)))(
+                f"briefs/{step['id']}.md", _finish_brief(run, step, keep_current))
+
+
 def write_briefs(run: Run) -> List[str]:
     """One brief per seat that exists before the capture. Returns the paths written, relative to the run."""
     written: List[str] = []
@@ -1337,9 +1474,7 @@ def write_briefs(run: Run) -> List[str]:
             put(f"briefs/{seat['id']}.md", _maker_brief(run, function, seat))
     if run.record["baseline"]["due"]:
         put("briefs/baseline.md", _baseline_brief(run))
-    for step in run.profile["finish"]:
-        if any(s["id"] == f"finish:{step['id']}" for s in run.plan["steps"]):
-            put(f"briefs/{step['id']}.md", _finish_brief(run, step))
+    _write_finish_briefs(run, put=put)
     for variant in run.variants:
         (run.dir / "variants" / variant).mkdir(parents=True, exist_ok=True)
     run.record["status"] = "briefed" if run.record["status"] == "planned" else run.record["status"]
@@ -1476,8 +1611,9 @@ def _archive(run: Run, label: str, names: Sequence[str], remade: Sequence[str] =
         (run.dir / "variants" / variant).mkdir(parents=True, exist_ok=True)
     if "variants" not in names:
         return
-    if run.record["baseline"]["due"]:
-        kept = target / "variants" / run.record["baseline"]["variant"]
+    for held in ([run.record["baseline"]["variant"]] if run.record["baseline"]["due"] else []) + (
+            [run.incumbent] if run.incumbent else []):
+        kept = target / "variants" / held               # nobody makes these again: they come back as they were
         if kept.is_dir():
             shutil.copytree(kept, run.dir / "variants" / kept.name, dirs_exist_ok=True)
     for function in run.functions[1:]:
@@ -1526,11 +1662,14 @@ def capture_variants(run: Run, only: Optional[str] = None, timeout_s: float = CA
         if not (source / run.profile["functions"][0]["output"]).is_file():
             raise Refused([("variant_missing", variant)])
         no_links(run, variant)
+    refuse_a_changed_incumbent(run, [only] if only else run.variants)
     if again:
         send_back(run, "recapture", only or "")              # a repaired piece is captured and judged again
     else:
         for variant in ([only] if only else run.variants):   # captured clean before, and captured again:
             taken = run.record["captures"].get(variant, [])  # somebody changed the piece in between
+            if variant == run.incumbent:
+                continue                                     # it cannot have changed: a retry, no repair
             if taken and taken[-1]["exit"] == 0 and taken[-1]["status"] == "ok":
                 send_back(run, "recapture", variant)
     for variant in ([only] if only else run.variants):
@@ -1554,6 +1693,8 @@ def capture_variants(run: Run, only: Optional[str] = None, timeout_s: float = CA
         _seal(run, entry)
         taken.append(entry)
         done[variant] = entry
+        if variant == run.incumbent:
+            _mark_incumbent(run, entry)
         if again:
             # Every attempt goes into the record, clean or not. One that did not run is the variant's
             # latest capture all the same: its rows are `not_run` (or absent), so the variant is not
@@ -1562,7 +1703,8 @@ def capture_variants(run: Run, only: Optional[str] = None, timeout_s: float = CA
     run.event("captured", variants=sorted(done))
     try:
         for variant, entry in done.items():
-            if not again and (entry["exit"] != 0 or entry["status"] != "ok"):
+            # The current version has no maker: it stays in the pool, not eligible, and the user is told.
+            if not again and variant != run.incumbent and (entry["exit"] != 0 or entry["status"] != "ok"):
                 send_back(run, "capture", variant)           # its maker repairs the piece
     finally:
         run.save()
@@ -1593,7 +1735,7 @@ def _trimmed_evidence(run: Run, variant: str, entry: Dict[str, Any]) -> Dict[str
            "motion_frames": [f"{base}/{ref}" for ref in evidence.get("motion_frames", [])]}
     if run.text_check:
         out["evidence"] = [f"{base}/{ref}" for ref in evidence.get("evidence", [])]
-    if (run.dir / "variants" / variant / "direction-contract.md").is_file():
+    if variant != run.incumbent and (run.dir / "variants" / variant / "direction-contract.md").is_file():
         out["direction_contract"] = f"variants/{variant}/direction-contract.md"
     return out
 
@@ -1935,6 +2077,7 @@ def check_claims(run: Run, only: Optional[str] = None, probe_fn: Optional[ProbeF
             raise Refused([("variant_missing", variant)])
         _own_draft(run, f"variants/{variant}/{run.piece['output']}", variant)
         no_links(run, variant)
+    refuse_a_changed_incumbent(run, [only] if only else run.variants)
     take_rulings(run)
     inputs = _text_inputs(run)
     if run.record["verdict"]["state"] != "none":
@@ -1995,7 +2138,8 @@ def _latest_first_captures(run: Run) -> Dict[str, Dict[str, Any]]:
         if not taken:
             raise Stopped("capture_missing", f"{variant} has no " + ("claim check: run claims first"
                                                                      if run.text_check else "capture: run capture first"))
-        if taken[-1]["exit"] != 0 or taken[-1]["status"] != "ok":
+        if (taken[-1]["exit"] != 0 or taken[-1]["status"] != "ok") and variant != run.incumbent:
+            # The current version is judged on what its capture gave: not_run rows, so it cannot win.
             raise Stopped("capture_not_ok", f"{variant}: the capture did not run clean ({taken[-1]['status']}); "
                                             "its maker repairs the piece, then capture again")
         out[variant] = taken[-1]
@@ -2193,6 +2337,28 @@ def _outcome_rule(run: Run, skeleton: Dict[str, Any], read: int) -> List[str]:
     return lines
 
 
+#: Said in the critic brief of a run with a variant that has no direction contract. It names no variant.
+NO_CONTRACT_RULE = ("A variant may come with no direction contract. It made no promises, so it has no tells: its "
+                    "`tells` entry holds only the rows that are yours, or is an empty list when none are. Judge it "
+                    "on its floor rows and on the rubric exactly like every other variant; it can win.")
+
+
+def _contract_line(run: Run, variant: str) -> str:
+    """The direction-contract line of one variant in a critic brief. In a run where one variant has
+    no contract, every variant's line is said the same way, so that variant does not stand out."""
+    if run.incumbent:
+        return f"- Direction contract, where the variant has one: `variants/{variant}/direction-contract.md`"
+    return f"- Direction contract: `variants/{variant}/direction-contract.md`"
+
+
+def _runner_words(run: Run, text: str) -> str:
+    """What the runner itself wrote in a critic brief: without the run directory, the user's brief and
+    the table rows (measured cells and headings quoted from a draft). The user may well say
+    "incumbent" about their subject; only the runner could tell the critic which variant it is."""
+    text = text.replace(str(run.dir), "").replace(_brief_block(run.brief), "")
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("|"))
+
+
 def _critic_brief(run: Run, skeleton: Dict[str, Any], read: int, captures: Dict[str, Dict[str, Any]]) -> str:
     order = skeleton["runner"]["read_orders"][read - 1]
     refs = []
@@ -2227,12 +2393,14 @@ def _critic_brief(run: Run, skeleton: Dict[str, Any], read: int, captures: Dict[
         f"This is read {read}. Read the variants in this order: " + ", ".join(f"`{v}`" for v in order) + ".", "",
         "## The variants", "",
     ]
+    if run.incumbent:
+        lines += [NO_CONTRACT_RULE, ""]
     for variant in (order if run.text_check else []):
         entry = captures[variant]
         rows = [r for r in skeleton["runner"]["floor_rows"] if r["variant"] == variant]
         lines += [f"### `{variant}`", "",
                   f"- Draft: `variants/{variant}/{run.piece['output']}`",
-                  f"- Direction contract: `variants/{variant}/direction-contract.md`",
+                  _contract_line(run, variant),
                   f"- Claim list: `{entry['dir']}/claim-list.json` (every listed sentence, where it is, and the "
                   "truth-pack entry it rests on or `unsupported`; the placeholders and link slots)"]
         if entry.get("pattern_probe"):
@@ -2260,8 +2428,7 @@ def _critic_brief(run: Run, skeleton: Dict[str, Any], read: int, captures: Dict[
         entry = captures[variant]
         evidence = _read_json(run.dir / entry["dir"] / "evidence.json")
         rows = [r for r in skeleton["runner"]["floor_rows"] if r["variant"] == variant]
-        lines += [f"### `{variant}`", "",
-                  f"- Direction contract: `variants/{variant}/direction-contract.md`"]
+        lines += [f"### `{variant}`", "", _contract_line(run, variant)]
         # Said the same way for every variant: a variant with no such file must not stand out here.
         lines += [f"- A contract for its {function['id']}, where the variant has one: "
                   f"`variants/{variant}/{run.contract_file(function)}`" for function in run.functions[1:]]
@@ -2361,6 +2528,8 @@ def open_verdict(run: Run, order: Optional[List[str]] = None) -> Path:
         # name of a skill a seat loads (`social-post`): it is no label on any variant.
         if any(name in text.replace(str(run.dir), "") for name in names):
             raise Refused([("critic_brief_would_name_a_house", "")])
+        if run.incumbent and INCUMBENT in _runner_words(run, text).lower():
+            raise Refused([("critic_brief_would_name_the_incumbent", "")])
         _write_text(run.dir / "briefs" / f"critic-read-{read}.md", text)
     _write_json(verdicts / "skeleton.json", skeleton)
     run.record["skeleton"] = skeleton                        # the runner's own copy: see kept_skeleton
@@ -2505,6 +2674,10 @@ def check_verdict(run: Run) -> Dict[str, Any]:
     try:
         record = merged_record(run)
         problems = studio_verdict.check_record(record, skeleton, critic_rows(run))
+        said = record.get("critic") if isinstance(record, dict) else None
+        if (run.incumbent and isinstance(said, dict) and said.get("selected_for_repair") is True
+                and said.get("winner") == run.incumbent):
+            problems = problems + [("repair_not_possible", run.incumbent)]   # no maker can repair it
         if not problems:
             problems = later_read_problems(run, skeleton)
         if not problems:
@@ -2523,14 +2696,24 @@ def check_verdict(run: Run) -> Dict[str, Any]:
         send_back(run, "record")                             # the critic corrects its record
         run.save()
         raise Refused([(r["code"], r.get("at", "")) for r in report["reasons"]])
-    _write_json(run.dir / "verdicts" / "record.json", record)
     critic = record["critic"]
-    cards = cut_cards(run, record) if critic["outcome"] == "winner" else []
     winner = critic["winner"]
+    # The runner's word, never the critic's: a read file that carried it is overruled here.
+    record.pop("keep_current", None)
+    keep_current = bool(run.incumbent) and critic["outcome"] == "winner" and winner == run.incumbent
+    if keep_current and not run.incumbent_intact():
+        # Not the critic's record at fault, so no repair round: the piece is not the current version.
+        raise Refused([("incumbent_changed", winner)])
+    if run.incumbent:
+        record["keep_current"] = keep_current
+    _write_json(run.dir / "verdicts" / "record.json", record)
+    cards = cut_cards(run, record) if critic["outcome"] == "winner" else []
     verdict = {"state": "accepted", "shown": True, "outcome": critic["outcome"], "winner": winner,
                "winner_seat": run.seat_of(winner) if winner else None, "cards": cards,
                "open_to_user": len(critic["open_to_user"]), "could_not_judge": len(critic["could_not_judge"]),
                "order_flip": len({json.dumps(r["pick"]) for r in critic["reads"]}) > 1}
+    if run.incumbent:
+        verdict["keep_current"] = keep_current
     run.record["verdict"] = verdict
     if baseline["due"]:
         order = baseline["ranking"]["order"]
@@ -2540,11 +2723,46 @@ def check_verdict(run: Run) -> Dict[str, Any]:
             "critic_agrees_with_user": winner == order[0] if winner else None,
             "finished_piece_versus_baseline": "not_compared",
         }
-    if critic["outcome"] == "winner" and any(s["id"] == "winner-remake" for s in run.plan["steps"]):
+    _settle_final(run, winner, keep_current)
+    if keep_current:
+        # Keep current: nothing is re-made. The cards are suggestions for the user; final/ is the
+        # current version as it was judged, so a (read-only) finish pass has a piece to read.
+        verdict["suggestions"] = [card["card"] for card in cards]
+    elif critic["outcome"] == "winner" and any(s["id"] == "winner-remake" for s in run.plan["steps"]):
         _write_text(run.dir / "briefs" / "winner-remake.md", _winner_brief(run, winner, cards))
+    if run.incumbent:
+        _write_finish_briefs(run, keep_current)
     run.event("verdict accepted", outcome=critic["outcome"])
     run.save()
     return verdict
+
+
+def _settle_final(run: Run, winner: Optional[str], keep_current: bool) -> None:
+    """Tie `final/` to the winner of the accepted verdict. A verdict opened again can name another
+    winner: a `final/` made for the earlier one (the current version, or a re-make) is set aside under
+    `archive/`, never handed over as this winner's, and a stale re-make brief is removed. When the
+    current version won, `final/` is the runner's copy of it as it was judged."""
+    final = run.dir / "final"
+    _held(final / run.piece["output"])
+    owner = run.record.get("final_for")
+    filled = final.is_dir() and any(final.iterdir())
+    judged = (run.record.get("incumbent") or {}).get("snapshot_sha256")
+    stale = filled and ((keep_current and source_hash(final) != judged) or
+                        (not keep_current and owner is not None and owner != winner))
+    if stale:
+        n = 1 + len(list((run.dir / "archive").glob("final-*"))) if (run.dir / "archive").is_dir() else 1
+        aside = run.dir / "archive" / f"final-{owner or 'unknown'}-{n}"
+        _mkdir(aside.parent)
+        _held(aside)
+        shutil.move(str(final), str(aside))
+        run.event("final set aside", was_for=owner, now_for=winner, to=aside.name)
+    if keep_current or winner is None:
+        remake = run.dir / "briefs" / "winner-remake.md"
+        if remake.is_file():
+            remake.unlink()                                  # nothing is re-made now
+    if keep_current and not (final.is_dir() and any(final.iterdir())):
+        shutil.copytree(run.dir / "variants" / winner, final, dirs_exist_ok=True)
+    run.record["final_for"] = winner
 
 
 # ---------------------------------------------------------------------------------------------
@@ -3252,6 +3470,11 @@ def write_handover(run: Run, versus_baseline: Optional[str] = None) -> Path:
     _held(final / run.piece["output"])
     if winner and not (final.is_dir() and any(final.iterdir())):
         shutil.copytree(run.dir / "variants" / winner, final, dirs_exist_ok=True)
+    if verdict.get("keep_current") and source_hash(final) != run.record["incumbent"].get("snapshot_sha256"):
+        raise Stopped("final_not_the_current_version",
+                      "final/ is no longer the current version as it was judged (a finish pass is read-only after "
+                      "keep current). Move the change into a finish note, then remove final/ and run handover "
+                      "again: the runner copies the judged current version back")
     final_list = final_text_check(run)                     # stops here when the final text fails the floor
     baseline = run.record["baseline"]
     if baseline["due"] and baseline.get("comparison") and versus_baseline:
@@ -3259,13 +3482,16 @@ def write_handover(run: Run, versus_baseline: Optional[str] = None) -> Path:
     rivalry = {k: v["state"] for k, v in run.record["rivalry"].items()}
     warnings = sorted({w for taken in run.record["captures"].values() for cap in taken for w in cap["warnings"]})
     finish = sorted(p.name for p in (run.dir / "finish").glob("*.md")) if (run.dir / "finish").is_dir() else []
+    keep_current = bool(verdict.get("keep_current"))
     lines = [
         f"# Hand-over: {run.record['run_id']}", "",
         f"- Profile `{run.record['profile']}`, mode `{run.record['mode']}`, round {run.record['round']}.",
         f"- Outcome: **{verdict['outcome']}**"
         + (f". Winner: `{winner}`, made by seat `{verdict['winner_seat']}`." if winner else
            ". No variant was awarded; there is no final piece."),
-        "- The finished piece: `final/`." if winner else "- `final/` is not written.",
+        ("- **Keep the current version.** It won against the made variants; nothing was re-made, and "
+         "`final/` is the current version as it was judged." if keep_current else
+         "- The finished piece: `final/`." if winner else "- `final/` is not written."),
         "- Rivalry: " + ", ".join(f"{k} `{v}`" for k, v in rivalry.items())
         + (". **rivalry: collapsed** means the two makers chose the same value on every axis twice; the "
            "variants are less different than a run intends." if "collapsed" in rivalry.values() else "."), "",
@@ -3305,9 +3531,15 @@ def write_handover(run: Run, versus_baseline: Optional[str] = None) -> Path:
                      + ("" if clean else f" **did not run clean ({taken[-1]['status']})**: not eligible as it stands") + " |")
     if final_list is not None:
         lines += _piece_lines(run, final_list)
-    lines += ["", "## Borrowed parts", ""]
-    lines += [f"- `{card['card']}/` ({card['kind']}, {card['cut']})" for card in verdict["cards"]] or ["- none"]
-    if "winner-remake" not in [s["id"] for s in run.plan["steps"]] and verdict["cards"]:
+    if keep_current:
+        lines += ["", "## Suggestions", "",
+                  "The current version won, so these parts of the made variants are suggestions for you to "
+                  "consider, not a brief to re-make anything:", ""]
+        lines += [f"- `{card['card']}/` ({card['kind']}, {card['cut']})" for card in verdict["cards"]] or ["- none"]
+    else:
+        lines += ["", "## Borrowed parts", ""]
+        lines += [f"- `{card['card']}/` ({card['kind']}, {card['cut']})" for card in verdict["cards"]] or ["- none"]
+    if not keep_current and "winner-remake" not in [s["id"] for s in run.plan["steps"]] and verdict["cards"]:
         lines.append("\nThis run has no re-make step: the cards above are what the lead works from.")
     lines += ["", "## Finish passes", ""]
     lines += [f"- `finish/{name}`" for name in finish] or ["- none ran"]
@@ -3329,6 +3561,8 @@ def write_handover(run: Run, versus_baseline: Optional[str] = None) -> Path:
            "order_flip": verdict["order_flip"], "doctrine_hashes": _doctrine_hashes(run),
            "profile_sha256": run.plan["profile_sha256"], "agents": run.plan["agents"]["count"],
            "baseline": baseline.get("comparison"), "note": "a review signal only; provisional"}
+    if run.incumbent:
+        row["keep_current"] = keep_current
     with open(run.dir.parent / "win-ledger.jsonl", "a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     run.record.update(status="closed", closed=_now())
@@ -3346,17 +3580,22 @@ def cmd_plan(args: argparse.Namespace) -> int:
     brief = load_brief(Path(args.brief), profile)
     skills_root = Path(args.skills_root) if args.skills_root else TREE
     run_dir = create_run(profile, path, brief, args.mode, run_root=_root(args), skills_root=skills_root,
-                         name=args.name, budget=args.budget)
+                         name=args.name, budget=args.budget,
+                         incumbent=Path(args.incumbent) if args.incumbent else None)
     plan = _read_json(run_dir / "plan.json")
     if args.json:
         print(json.dumps({"run_id": plan["run_id"], "directory": str(run_dir), "agents": plan["agents"],
-                          "baseline": plan["baseline"], "steps": plan["steps"]}, indent=2))
+                          "baseline": plan["baseline"], "incumbent": plan.get("incumbent", False),
+                          "steps": plan["steps"]}, indent=2))
         return EXIT_OK
     print(f"run: {plan['run_id']}")
     print(f"directory: {run_dir}")
     print(count_line(plan))
     if plan["baseline"]:
         print("baseline: this run adds a single-maker variant and asks for the user's blind ranking")
+    if plan.get("incumbent"):
+        print("incumbent: the current version is one more unlabelled variant; no maker is spawned for it, "
+              "and if it wins the outcome is keep current")
     for name in plan["retries_dropped_for_budget"]:
         print(f"retry dropped for the budget: {name}")
     for step in plan["steps"]:
@@ -3390,6 +3629,9 @@ def cmd_capture(args: argparse.Namespace) -> int:
               + (f" gap {entry['gap']}" if entry["gap"] else "")
               + (f" outside requests {entry['outside_requests']}" if entry["outside_requests"] else "")
               + "".join(f" warning:{w}" for w in entry["warnings"]))
+        if variant == run.incumbent and (entry["exit"] != 0 or entry["status"] != "ok"):
+            print(f"{variant}: {INCUMBENT_NOT_ELIGIBLE}")
+            continue
         bad = bad or entry["exit"] != 0 or entry["status"] != "ok"
     if bad:
         raise Stopped("capture_not_ok", "a variant did not capture clean: its evidence file names why")
@@ -3518,6 +3760,8 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--mode", choices=MODES, default="full")
     plan.add_argument("--name", help="a short slug that ends the run id")
     plan.add_argument("--budget", type=int, help="the most agents this run may use")
+    plan.add_argument("--incumbent", help="the current version (a file, or a directory holding the piece's output "
+                                          "file): judged as one more unlabelled variant; it can win (keep current)")
     plan.add_argument("--skills-root", help="the skills tree the loads resolve against (default: this runner's)")
     plan.add_argument("--json", action="store_true")
     command("brief", cmd_brief, "write one brief per seat")

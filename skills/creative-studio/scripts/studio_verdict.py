@@ -102,6 +102,8 @@ REASONS = {
     "no_award_with_winner": "the outcome is winner and no_award is filled",
     "repair_without_winner": "the outcome is no_award and a repair is recorded",
     "repair_no_recapture": "selected_for_repair without a re-capture of the winner, or not its latest one",
+    "repair_not_possible": "selected_for_repair on a variant that was entered as it is: nobody can repair it, so "
+                           "judge it as it stands",
     "repair_recapture_incomplete": "the re-capture lacks a blocking row (id and width) the first capture had",
     "repair_recapture_fails": "the re-capture does not pass every blocking floor row",
     "repair_not_rejudged": "the repaired winner was not re-judged and confirmed",

@@ -5,7 +5,7 @@ description: >
   several major tool calls to prevent AI drift from initial instructions. Defines drift
   mechanisms (context rot, lost-in-the-middle, persona collapse, instruction budget),
   symptoms to watch for, and protocols for periodic checkpointing, state externalization,
-  metacognitive audit, and recency anchoring. Builds on hard-rules-checklist.md.
+  metacognitive audit, and recency anchoring. Builds on the global rules in ~/.claude/CLAUDE.md.
   Trigger phrases: "anti drift check", "drift check", "checkpoint rules", "am I still
   on task", "session discipline", "re-anchor", "state externalization", "metacognitive
   audit".
@@ -34,8 +34,8 @@ Reference: `references/drift-mechanisms.md` for citations and detailed research.
 
 <HARD-RULE>
 **Never trust a "rules" memory more than 50 tool calls old.** After 50 tool calls in
-a single conversation, you MUST re-read `~/.claude/skills/_meta/hard-rules-checklist.md`
-before proceeding with any decision-point action (spawning agents, claiming completion,
+a single conversation, re-read the global rules (`~/.claude/CLAUDE.md`) before
+proceeding with any decision-point action (spawning agents, claiming completion,
 making destructive changes).
 </HARD-RULE>
 
@@ -70,7 +70,7 @@ recall.
 | Trigger | Action |
 |---|---|
 | Session starts (any agent) | Read drift-symptoms.md briefly to prime detection |
-| Every 50 tool calls | Re-read hard-rules-checklist.md + run quick symptom check |
+| Every 50 tool calls | Re-read `~/.claude/CLAUDE.md` + run quick symptom check |
 | Before spawning a sub-agent | Read checkpoint-protocols.md, run pre-spawn checklist |
 | Before claiming task complete | Run full metacognitive audit (audit-protocol.md) |
 | When you notice you're proposing the same fix twice | Drift symptom — externalize state and start fresh |
@@ -84,7 +84,7 @@ recall.
 Trigger phrases: "drift check", "am I drifting", "anti drift check"
 
 1. Count tool calls so far in this session (rough estimate from your context)
-2. If >50: re-read `~/.claude/skills/_meta/hard-rules-checklist.md`
+2. If >50: re-read `~/.claude/CLAUDE.md`
 3. Scan your recent 5-10 messages against the symptoms in `references/drift-symptoms.md`
 4. Report findings: "no drift detected" / "X drift signals detected — recommend Y"
 
@@ -93,7 +93,7 @@ Trigger phrases: "drift check", "am I drifting", "anti drift check"
 Trigger phrases: "checkpoint rules", "re-anchor", "checkpoint"
 
 1. Read the current task brief (from session_control.md or the original user message)
-2. Read `~/.claude/skills/_meta/hard-rules-checklist.md` relevant section
+2. Read `~/.claude/CLAUDE.md` relevant section
 3. Read the project's CLAUDE.md if present
 4. Write a brief "current focus" summary to remind yourself
 5. Continue with refreshed context
@@ -106,7 +106,7 @@ Trigger phrases: "externalize state", "save state", "checkpoint state"
 2. Create or update `.session-state.md` in the project root with:
    - Current task brief (1-2 sentences)
    - Completed sub-tasks (bullets)
-   - Active constraints (from hard-rules-checklist.md, scoped to this task)
+   - Active constraints (from `~/.claude/CLAUDE.md`, scoped to this task)
    - Failed approaches (so you don't repeat them)
    - Next planned action
 3. Reference this file in subsequent decisions instead of recalling from context
@@ -156,8 +156,7 @@ edit is unbacked state the next install refreshes or refuses to touch. Otherwise
 ```markdown
 ## Anti-drift discipline
 
-Read `~/.claude/skills/_meta/hard-rules-checklist.md` at the start of every session
-and again at every decision checkpoint. After 50+ tool calls in a session, re-read it
+These rules load at session start. After 50+ tool calls in a session, re-read them
 explicitly before:
 - Spawning any sub-agent
 - Claiming any task complete
@@ -183,7 +182,7 @@ In `~/.claude/settings.json`, add a `PreToolUse` hook that injects a recency anc
         "hooks": [
           {
             "type": "command",
-            "command": "if [ $(($(date +%s) % 50)) -eq 0 ]; then cat ~/.claude/skills/_meta/hard-rules-checklist.md | head -20; fi"
+            "command": "if [ $(($(date +%s) % 50)) -eq 0 ]; then head -20 ~/.claude/CLAUDE.md; fi"
           }
         ]
       }
@@ -240,7 +239,7 @@ Before spawning the design exploration team:
 
 ## Related
 
-- `~/.claude/skills/_meta/hard-rules-checklist.md` — the structural anchor this skill builds on
+- `~/.claude/CLAUDE.md` — the global rules this skill builds on (the separate hard-rules checklist was retired, #408)
 - `~/.claude/skills/development-lifecycle/` — TDD + verification gate enforcement
 - `~/.claude/skills/forge/SKILL.md` — references this skill at design checkpoints
 - `~/.claude/skills/bob.md` (agent) — references this skill before claiming complete

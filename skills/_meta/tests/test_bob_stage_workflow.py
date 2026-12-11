@@ -202,7 +202,7 @@ class Twins(unittest.TestCase):
         self.assertIn("owner:bob", self.text)
         self.assertIn("FRESHNESS:v1", self.text)
         readme = (WF.parent / "README.md").read_text(encoding="utf-8")
-        self.assertIn("| `bob-stage` | bob | 1.3.0 |", readme)
+        self.assertIn("| `bob-stage` | bob | 1.4.0 |", readme)
         watch = json.loads((_META / "governance_watchlist.json").read_text(encoding="utf-8"))
         files = [f for e in watch["entries"] if e["id"] == "workflows" for f in e["files"]]
         self.assertIn("workflows/bob-stage.js", files)
@@ -384,6 +384,41 @@ class Contract313(unittest.TestCase):
                      "Brief block: skills/_meta/spawn-brief.md"):
             self.assertIn(line, prompt)
         self.assertIn("return ONCE, in preflight, BEFORE any mutation", prompt)
+
+    def test_purpose_and_runs_where_default_to_none_stated(self):
+        # review-loop-good-enough design s5 / DW-5: both lines always render, before Goal.
+        prompt = run_wf([report()], stage_args())["calls"][0]["prompt"]
+        lines = prompt.splitlines()
+        self.assertIn("Purpose: none stated", lines)
+        self.assertIn("Runs where: none stated", lines)
+        self.assertLess(lines.index("Runs where: none stated"), lines.index("Goal: ship the demo module"))
+        for blank in ("", "   "):
+            p = run_wf([report()], stage_args(purpose=blank, runs_where=blank))["calls"][0]["prompt"]
+            self.assertIn("Purpose: none stated", p.splitlines())
+            self.assertIn("Runs where: none stated", p.splitlines())
+
+    def test_purpose_and_runs_where_are_carried_and_the_lint_sees_them(self):
+        a = stage_args(purpose="ship the demo for the owner", runs_where="RHEL 9 cron, python 3.9, no internet")
+        prompt = run_wf([report()], a)["calls"][0]["prompt"]
+        self.assertIn("Purpose: ship the demo for the owner", prompt.splitlines())
+        self.assertIn("Runs where: RHEL 9 cron, python 3.9, no internet", prompt.splitlines())
+        import contract_lint as cl
+        self.assertEqual(cl.EXTRA_FIELDS["bob-stage.stage"], (cl._PURPOSE, cl._RUNS_WHERE))
+
+    def test_the_time_lines_are_two_labelled_facts(self):
+        # ab408 fix round: cycle elapsed (context) and the stage's own limit, each on its own line.
+        p = run_wf([report()], stage_args(elapsed_s=340.4, budget_s=1200))["calls"][0]["prompt"]
+        lines = p.splitlines()
+        self.assertIn("Cycle elapsed: 340s since the forge cycle started (context only; not your limit).", lines)
+        self.assertIn("Your time limit: 1200s, counted from when you start; finish early if done.", lines)
+        only_limit = run_wf([report()], stage_args(budget_s=60))["calls"][0]["prompt"]
+        self.assertIn("Your time limit: 60s, counted from when you start; finish early if done.", only_limit.splitlines())
+        self.assertNotIn("Cycle elapsed:", only_limit)
+        for a in (stage_args(), stage_args(elapsed_s="10", budget_s="60"), stage_args(elapsed_s=-1, budget_s=-5)):
+            out = run_wf([report()], a)
+            self.assertEqual(len(out["calls"]), 1)
+            self.assertNotIn("Cycle elapsed:", out["calls"][0]["prompt"])
+            self.assertNotIn("Your time limit:", out["calls"][0]["prompt"])
 
     def test_no_goal_done_when_kind_or_admission_no_dispatch(self):
         for drop in ("goal", "done_when", "dispatch_kind", "clarification_admission"):

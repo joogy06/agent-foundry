@@ -71,7 +71,7 @@ NOW = 1789400000.0
 DAY = 86400.0
 
 FORBIDDEN_AGY = (
-    "gemini-3.8-flash-high",       # #367: flash is refused once argon is the roster family
+    "gemini-3.8-flash-high",       # #367: flash is refused once hydrogen is the roster family
     "gemini-4-flash-medium",
     "gemini-4-pro-high",
     "gemini-3.1-pro-high",
@@ -137,9 +137,9 @@ def write_codex_roster(home, entries=None, *, fetched_at=None):
 
 def live_like_agy_models():
     return [
-        "gemini-4-argon-high", "gemini-4-argon-medium", "gemini-4-argon-low",
-        "gemini-3.7-argon-high", "gemini-3.7-argon-medium", "gemini-3.7-argon-low",
-        "gemini-3.6-argon-high", "gemini-3.6-argon-medium", "gemini-3.6-argon-low",
+        "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
+        "gemini-3.7-hydrogen-high", "gemini-3.7-hydrogen-medium", "gemini-3.7-hydrogen-low",
+        "gemini-3.6-hydrogen-high", "gemini-3.6-hydrogen-medium", "gemini-3.6-hydrogen-low",
         # #367: the live cache still lists the retired flash line; the family rule never selects it.
         "gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.8-flash-low",
         "gemini-3.1-pro-high", "gemini-3.1-pro-low",
@@ -415,7 +415,7 @@ def test_is_top_names_the_top_selectors_only():
     assert not sm.is_top("arbiter", "codex")
     assert sm.is_top("escalation", "codex")
     assert not sm.is_top("consultant_support", "codex")
-    assert sm.is_top("consultant_support", "agy")          # TOP-argon, level medium
+    assert sm.is_top("consultant_support", "agy")          # TOP-hydrogen, level medium
     assert not sm.is_top("code_reviewer", "claude")
     with pytest.raises(sm.SeatModelError):
         sm.is_top("code_reviewer", "agy")
@@ -535,12 +535,12 @@ def test_stale_last_top_ineligible_for_the_effort_uses_the_stale_rosters_top(fix
 
 
 def test_stale_agy_fallback_does_not_replace_the_kept_top(fixture_home):
-    write_agy_cache(fixture_home, ["gemini-4-argon-high", "gemini-4.9-argon-medium", "gemini-4.9-argon-high"],
+    write_agy_cache(fixture_home, ["gemini-4-hydrogen-high", "gemini-4.9-hydrogen-medium", "gemini-4.9-hydrogen-high"],
                     fetched_at=iso(NOW - 9 * DAY))
-    write_tops(fixture_home, {"agy": "gemini-4-argon"})              # 3.8 has no -medium listed
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-argon-medium"
-    assert read_tops(fixture_home)["tops"]["agy"]["top"] == "gemini-4-argon"
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"   # CONTROL: kept top
+    write_tops(fixture_home, {"agy": "gemini-4-hydrogen"})              # 3.8 has no -medium listed
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-hydrogen-medium"
+    assert read_tops(fixture_home)["tops"]["agy"]["top"] == "gemini-4-hydrogen"
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"   # CONTROL: kept top
 
 
 @pytest.mark.parametrize("fetched_at", [None, "", "yesterday", 12345])
@@ -664,15 +664,15 @@ def test_agy_family_rejects_the_forbidden_models_by_name(slug):
     assert sm.is_agy_family(slug) is False
 
 
-@pytest.mark.parametrize("slug", ["gemini-4.9-argon-high", "gemini-4-argon-medium", "gemini-5-argon-low",
-                                  "gemini-4.10.2-argon-high"])
+@pytest.mark.parametrize("slug", ["gemini-4.9-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-5-hydrogen-low",
+                                  "gemini-4.10.2-hydrogen-high"])
 def test_agy_family_accepts_family_slugs_control(slug):
     assert sm.is_agy_family(slug) is True
 
 
-@pytest.mark.parametrize("slug", ["gemini-4.9-argon-high\n", " gemini-4.9-argon-high", "GEMINI-4.9-argon-high", "gemini-4.9-flash-high",
-                                  "gemini-4.9-argon-ultra", "gemini-4.9-argon", "gemini-٣.9-argon-high",
-                                  "gemini-4.9-argon-lite-high", "gemini-.9-argon-high", None, 38])
+@pytest.mark.parametrize("slug", ["gemini-4.9-hydrogen-high\n", " gemini-4.9-hydrogen-high", "GEMINI-4.9-hydrogen-high", "gemini-4.9-flash-high",
+                                  "gemini-4.9-hydrogen-ultra", "gemini-4.9-hydrogen", "gemini-٣.9-hydrogen-high",
+                                  "gemini-4.9-hydrogen-lite-high", "gemini-.9-hydrogen-high", None, 38])
 def test_agy_family_rejects_near_misses(slug):
     assert sm.is_agy_family(slug) is False
 
@@ -685,13 +685,13 @@ def test_agy_family_pattern_is_the_documented_regex():
     fail-open boundary. The bound is the same one F12 gave `codex_model._GENERATION`, and it
     is what `test_fr2_g7c_an_absurd_digit_run_is_not_agy_family` now owns.
     """
-    assert sm.AGY_FAMILY_PATTERN == r"^gemini-\d{1,9}(\.\d{1,9})*-argon-(high|medium|low)$"
+    assert sm.AGY_FAMILY_PATTERN == r"^gemini-\d{1,9}(\.\d{1,9})*-hydrogen-(high|medium|low)$"
 
 
 #: #282 fix round 2 G7c: one digit past CPython's 4300-digit str->int limit, so `int(part)`
 #: on it raises ValueError. Unbounded `\d+` matched it; `\d{1,9}` does not.
 _ABSURD_VERSION = "9" * 4301
-_ABSURD_AGY_SLUG = "gemini-" + _ABSURD_VERSION + "-argon-high"
+_ABSURD_AGY_SLUG = "gemini-" + _ABSURD_VERSION + "-hydrogen-high"
 
 
 def test_fr2_g7c_an_absurd_digit_run_is_not_agy_family():
@@ -704,12 +704,12 @@ def test_fr2_g7c_an_absurd_digit_run_is_not_agy_family():
 
 def test_fr2_g7c_a_nine_digit_version_still_matches_and_still_orders_control(fixture_home):
     """CONTROL: the bound is nine, not one. Nine digits still match and still compare."""
-    nine = "gemini-" + "9" * 9 + "-argon-high"
+    nine = "gemini-" + "9" * 9 + "-hydrogen-high"
     assert sm.is_agy_family(nine) is True
-    assert sm.is_agy_family("gemini-4.10-argon-high") is True
-    write_agy_cache(fixture_home, ["gemini-4.9-argon-high", "gemini-4.10-argon-high"])
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4.10-argon-high"   # 4.10 > 4.9
-    write_agy_cache(fixture_home, ["gemini-4.10-argon-high", nine])
+    assert sm.is_agy_family("gemini-4.10-hydrogen-high") is True
+    write_agy_cache(fixture_home, ["gemini-4.9-hydrogen-high", "gemini-4.10-hydrogen-high"])
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4.10-hydrogen-high"   # 4.10 > 4.9
+    write_agy_cache(fixture_home, ["gemini-4.10-hydrogen-high", nine])
     assert sm.resolve("consultant_main", "agy").model == nine                       # 999999999 > 3.10
 
 
@@ -723,7 +723,7 @@ def test_fr2_g7c_an_absurd_agy_slug_cannot_raise_out_of_the_fail_open_path(fixtu
     write_agy_cache(fixture_home, [_ABSURD_AGY_SLUG])
     if fail_open:
         pin = sm.resolve("consultant_main", "agy", fail_open=True)
-        assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "harness_literal")
+        assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "harness_literal")
         assert "eligible" in pin.provenance["fallback_reason"]
     else:
         with pytest.raises(sm.SeatModelError, match="eligible"):
@@ -736,9 +736,9 @@ def test_fr2_g7c_an_absurd_slug_beside_a_good_one_does_not_poison_the_roster(fix
     CONTROL for the test above: it shows the roster path still RUNS rather than failing
     whenever the absurd slug is present.
     """
-    write_agy_cache(fixture_home, [_ABSURD_AGY_SLUG, "gemini-4.9-argon-high"])
+    write_agy_cache(fixture_home, [_ABSURD_AGY_SLUG, "gemini-4.9-hydrogen-high"])
     pin = sm.resolve("consultant_main", "agy", fail_open=False)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-argon-high", "roster")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-hydrogen-high", "roster")
 
 
 def test_fr2_g7c_an_absurd_freeze_pin_is_refused_not_raised(fixture_home):
@@ -748,7 +748,7 @@ def test_fr2_g7c_an_absurd_freeze_pin_is_refused_not_raised(fixture_home):
     with pytest.raises(sm.SeatModelError, match="agy family rule"):
         sm.resolve("consultant_main", "agy", fail_open=False)
     pin = sm.resolve("consultant_main", "agy", fail_open=True)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "harness_literal")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "harness_literal")
     assert "agy family rule" in pin.provenance["fallback_reason"]
 
 
@@ -757,7 +757,7 @@ def test_fr2_g7c_an_absurd_env_override_is_refused_not_raised(fixture_home, monk
     write_agy_cache(fixture_home)
     monkeypatch.setenv("SEAT_TEST_ENV", _ABSURD_AGY_SLUG)
     pin = sm.resolve("consultant_support", "agy", env_var="SEAT_TEST_ENV")
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-medium", "roster")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-medium", "roster")
     assert pin.provenance["env_override_refused"]["value"] == _ABSURD_AGY_SLUG
     assert "agy family rule" in pin.provenance["env_override_refused"]["reason"]
 
@@ -768,10 +768,10 @@ def test_agy_roster_path_never_serves_a_forbidden_model(fixture_home):
         with pytest.raises(sm.SeatModelError, match="eligible"):
             sm.resolve(role, "agy", fail_open=False)
     # CONTROL: the same forbidden list plus one family slug serves the family slug.
-    write_agy_cache(fixture_home, list(FORBIDDEN_AGY) + ["gemini-4.9-argon-high"])
+    write_agy_cache(fixture_home, list(FORBIDDEN_AGY) + ["gemini-4.9-hydrogen-high"])
     pin = sm.resolve("consultant_main", "agy")
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-argon-high", "roster")
-    assert pin.argv_fragment == ("--model", "gemini-4.9-argon-high")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-hydrogen-high", "roster")
+    assert pin.argv_fragment == ("--model", "gemini-4.9-hydrogen-high")
 
 
 @pytest.mark.parametrize("slug", FORBIDDEN_AGY)
@@ -781,15 +781,15 @@ def test_agy_freeze_pin_that_fails_the_family_rule_takes_the_failure_path(fixtur
     with pytest.raises(sm.SeatModelError, match="agy family rule"):
         sm.resolve("consultant_main", "agy", fail_open=False)
     pin = sm.resolve("consultant_main", "agy", fail_open=True)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "harness_literal")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "harness_literal")
     assert "agy family rule" in pin.provenance["fallback_reason"]
 
 
 def test_agy_freeze_pin_family_control_is_accepted(fixture_home):
-    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-argon-high", "gemini-4.9-argon-medium"])
-    write_pins(fixture_home, {"agy": "gemini-4.9-argon-high"})
+    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-hydrogen-high", "gemini-4.9-hydrogen-medium"])
+    write_pins(fixture_home, {"agy": "gemini-4.9-hydrogen-high"})
     pin = sm.resolve("consultant_main", "agy", fail_open=False)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-argon-high", "freeze")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-hydrogen-high", "freeze")
 
 
 @pytest.mark.parametrize("slug", FORBIDDEN_AGY)
@@ -797,24 +797,24 @@ def test_agy_env_override_that_fails_the_family_rule_is_refused(fixture_home, mo
     write_agy_cache(fixture_home)
     monkeypatch.setenv("SEAT_TEST_ENV", slug)
     pin = sm.resolve("consultant_support", "agy", env_var="SEAT_TEST_ENV")
-    assert pin.model == "gemini-4-argon-medium"
+    assert pin.model == "gemini-4-hydrogen-medium"
     assert pin.provenance["source"] == "roster"
     assert pin.provenance["env_override_refused"]["value"] == slug
 
 
 def test_agy_env_override_family_control_is_accepted_for_support(fixture_home, monkeypatch):
     write_agy_cache(fixture_home)
-    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-4.9-argon-high")
+    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-4.9-hydrogen-high")
     pin = sm.resolve("consultant_support", "agy", env_var="SEAT_TEST_ENV")
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-argon-high", "env")
-    assert pin.provenance["resolved_model"] == "gemini-4-argon-medium"
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4.9-hydrogen-high", "env")
+    assert pin.provenance["resolved_model"] == "gemini-4-hydrogen-medium"
     assert "env_override_refused" not in pin.provenance
 
 
 def test_agy_harness_literal_is_agy_family_enforced_even_fail_open(fixture_home, monkeypatch):
     for role, level in (("consultant_main", "high"), ("consultant_support", "medium"), ("arbiter", "high")):
         pin = sm.resolve(role, "agy", fail_open=False)           # no cache -> literal
-        assert (pin.model, pin.provenance["source"]) == (f"gemini-4-argon-{level}", "harness_literal")
+        assert (pin.model, pin.provenance["source"]) == (f"gemini-4-hydrogen-{level}", "harness_literal")
     monkeypatch.setattr(sm, "AGY_HARNESS_TEMPLATE", "gemini-3.1-pro-{level}")
     for fail_open in (False, True):
         with pytest.raises(sm.SeatModelError, match="agy family rule"):
@@ -822,43 +822,43 @@ def test_agy_harness_literal_is_agy_family_enforced_even_fail_open(fixture_home,
 
 
 def test_agy_top_family_is_the_highest_numeric_version_at_the_roles_level(fixture_home):
-    models = ["gemini-4.9-argon-high", "gemini-4.10-argon-high", "gemini-4-argon-medium",
-              "gemini-4.9-argon-medium", "gemini-3.1-pro-high", "gemini-4.10-argon-low"]
+    models = ["gemini-4.9-hydrogen-high", "gemini-4.10-hydrogen-high", "gemini-4-hydrogen-medium",
+              "gemini-4.9-hydrogen-medium", "gemini-3.1-pro-high", "gemini-4.10-hydrogen-low"]
     write_agy_cache(fixture_home, models)
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4.10-argon-high"     # 4.10 > 4.9
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-argon-medium"  # level-specific
-    write_agy_cache(fixture_home, models + ["gemini-5-argon-high"])
-    assert sm.resolve("arbiter", "agy").model == "gemini-5-argon-high"               # 5 > 4.10
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4.10-hydrogen-high"     # 4.10 > 4.9
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-hydrogen-medium"  # level-specific
+    write_agy_cache(fixture_home, models + ["gemini-5-hydrogen-high"])
+    assert sm.resolve("arbiter", "agy").model == "gemini-5-hydrogen-high"               # 5 > 4.10
 
 
 def test_agy_stale_cache_keeps_the_last_recorded_top(fixture_home):
-    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-argon-high", "gemini-4.9-argon-medium"],
+    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-hydrogen-high", "gemini-4.9-hydrogen-medium"],
                     fetched_at=iso(NOW - 9 * DAY))
-    write_tops(fixture_home, {"agy": "gemini-4-argon"})
+    write_tops(fixture_home, {"agy": "gemini-4-hydrogen"})
     pin = sm.resolve("consultant_support", "agy")
-    assert (pin.model, pin.provenance["roster_stale"]) == ("gemini-4-argon-medium", True)
-    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-argon-high", "gemini-4.9-argon-medium"])
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-argon-medium"   # CONTROL fresh
+    assert (pin.model, pin.provenance["roster_stale"]) == ("gemini-4-hydrogen-medium", True)
+    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-hydrogen-high", "gemini-4.9-hydrogen-medium"])
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4.9-hydrogen-medium"   # CONTROL fresh
 
 
-@pytest.mark.parametrize("raw", ["{", json.dumps({"schema": "agy-models.v2", "models": ["gemini-4.9-argon-high"]}),
-                                 json.dumps({"schema": "agy-models.v1", "models": "gemini-4.9-argon-high"})])
+@pytest.mark.parametrize("raw", ["{", json.dumps({"schema": "agy-models.v2", "models": ["gemini-4.9-hydrogen-high"]}),
+                                 json.dumps({"schema": "agy-models.v1", "models": "gemini-4.9-hydrogen-high"})])
 def test_malformed_agy_cache_counts_as_no_roster(fixture_home, raw):
     (fixture_home / ".claude" / "state" / "agy-models.json").write_text(raw, encoding="utf-8")
     pin = sm.resolve("arbiter", "agy", fail_open=False)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "harness_literal")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "harness_literal")
 
 
 def test_agy_freeze_not_listed_in_a_readable_cache_takes_the_failure_path(fixture_home):
-    write_agy_cache(fixture_home, ["gemini-4-argon-high"])                   # no -medium listed
-    write_pins(fixture_home, {"agy": "gemini-4-argon-high"})
+    write_agy_cache(fixture_home, ["gemini-4-hydrogen-high"])                   # no -medium listed
+    write_pins(fixture_home, {"agy": "gemini-4-hydrogen-high"})
     assert sm.resolve("consultant_main", "agy").provenance["source"] == "freeze"   # CONTROL: listed
     with pytest.raises(sm.SeatModelError, match="not listed"):
         sm.resolve("consultant_support", "agy", fail_open=False)
     # With no readable cache the freeze is accepted on the agy family rule alone.
     (fixture_home / ".claude" / "state" / "agy-models.json").unlink()
     pin = sm.resolve("consultant_support", "agy", fail_open=False)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-medium", "freeze")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-medium", "freeze")
 
 
 # --------------------------------------------------------------------------- #
@@ -884,31 +884,31 @@ def test_freeze_wins_for_top_selectors_but_not_for_the_sol_literal(fixture_home)
 def test_the_stream3_freeze_shape_holds_sol_for_every_codex_top_role(fixture_home):
     write_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
     got = {(r, p): (pin.model, pin.effort, pin.provenance["source"])
            for r, rows in sm.ROLE_TABLE.items() for p in rows if p != "claude"
            for pin in [sm.resolve(r, p)]}
     assert got == {
         ("code_reviewer", "codex"): ("gpt-5.6-sol", "xhigh", "freeze"),
         ("consultant_main", "codex"): (STD, "xhigh", "roster"),          # the astra reserve F8
-        ("consultant_main", "agy"): ("gemini-4-argon-high", None, "freeze"),
+        ("consultant_main", "agy"): ("gemini-4-hydrogen-high", None, "freeze"),
         ("consultant_support", "codex"): (CODEX_SUP, "medium", "roster"),
-        ("consultant_support", "agy"): ("gemini-4-argon-medium", None, "freeze"),
+        ("consultant_support", "agy"): ("gemini-4-hydrogen-medium", None, "freeze"),
         ("arbiter", "codex"): (STD, "xhigh", "roster"),                  # the astra reserve F8
-        ("arbiter", "agy"): ("gemini-4-argon-high", None, "freeze"),
+        ("arbiter", "agy"): ("gemini-4-hydrogen-high", None, "freeze"),
         ("escalation", "codex"): ("gpt-5.6-sol", "max", "freeze"),
     }
 
 
 def test_agy_freeze_fixes_the_version_and_the_role_supplies_the_level(fixture_home):
-    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-argon-high", "gemini-4.9-argon-medium"])
-    write_pins(fixture_home, {"agy": "gemini-4-argon-high"})
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"
-    assert sm.resolve("arbiter", "agy").model == "gemini-4-argon-high"
+    write_agy_cache(fixture_home, live_like_agy_models() + ["gemini-4.9-hydrogen-high", "gemini-4.9-hydrogen-medium"])
+    write_pins(fixture_home, {"agy": "gemini-4-hydrogen-high"})
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"
+    assert sm.resolve("arbiter", "agy").model == "gemini-4-hydrogen-high"
     support = sm.resolve("consultant_support", "agy")
-    assert (support.model, support.provenance["source"]) == ("gemini-4-argon-medium", "freeze")
-    write_pins(fixture_home, {"agy": "gemini-3.7-argon-low"})           # a low pin still serves -high for main
-    assert sm.resolve("consultant_main", "agy").model == "gemini-3.7-argon-high"
+    assert (support.model, support.provenance["source"]) == ("gemini-4-hydrogen-medium", "freeze")
+    write_pins(fixture_home, {"agy": "gemini-3.7-hydrogen-low"})           # a low pin still serves -high for main
+    assert sm.resolve("consultant_main", "agy").model == "gemini-3.7-hydrogen-high"
 
 
 @pytest.mark.parametrize("slug,why", [
@@ -960,7 +960,7 @@ def test_malformed_freeze_is_never_silently_ignored(fixture_home, raw):
 def test_a_freeze_for_one_provider_does_not_touch_the_other(fixture_home):
     write_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
-    write_pins(fixture_home, {"agy": "gemini-3.6-argon-high"})
+    write_pins(fixture_home, {"agy": "gemini-3.6-hydrogen-high"})
     assert sm.resolve("code_reviewer", "codex").provenance["source"] == "roster"
     write_pins(fixture_home, {"codex": "gpt-5.6-sol"})
     assert sm.resolve("consultant_main", "agy").provenance["source"] == "roster"
@@ -974,7 +974,7 @@ def test_a_freeze_for_one_provider_does_not_touch_the_other(fixture_home):
     ("arbiter", "claude", SUPPORT),
     ("code_reviewer", "codex", "gpt-5.5"),
     ("escalation", "codex", "gpt-5.6-sol"),
-    ("consultant_main", "agy", "gemini-3.6-argon-high"),
+    ("consultant_main", "agy", "gemini-3.6-hydrogen-high"),
 ])
 def test_protected_env_downgrade_is_refused_and_recorded(fixture_home, monkeypatch, role, provider, downgrade):
     write_codex_roster(fixture_home)
@@ -1228,7 +1228,7 @@ def test_provenance_carries_the_documented_keys_and_optional_keys_only_on_their_
     assert sm.resolve("escalation", "codex").provenance["requested_selector"] == "TOP@max"
     assert sm.resolve("arbiter", "codex").provenance["requested_selector"] == f"{STD}@xhigh"
     assert sm.resolve("consultant_support", "codex").provenance["requested_selector"] == f"{CODEX_SUP}@medium"
-    assert sm.resolve("consultant_support", "agy").provenance["requested_selector"] == "TOP-argon-medium"
+    assert sm.resolve("consultant_support", "agy").provenance["requested_selector"] == "TOP-hydrogen-medium"
     assert sm.resolve("code_reviewer", "claude").provenance["requested_selector"] == MAIN
 
 
@@ -1342,7 +1342,7 @@ def test_claude_adapter_proposes_nothing(fixture_home, monkeypatch):
 def test_resolver_mutates_no_config_file(fixture_home, tmp_path, monkeypatch):
     write_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
-    write_pins(fixture_home, {"agy": "gemini-4-argon-high"})
+    write_pins(fixture_home, {"agy": "gemini-4-hydrogen-high"})
     sessions = fixture_home / ".codex" / "sessions" / "2026" / "09" / "14"
     sessions.mkdir(parents=True)
     (sessions / "rollout-2026-09-14T15-00-00-x.jsonl").write_text("{}\n", encoding="utf-8")
@@ -1355,7 +1355,7 @@ def test_resolver_mutates_no_config_file(fixture_home, tmp_path, monkeypatch):
     home_before, cwd_before = tree_snapshot(fixture_home), tree_snapshot(cwd)
     assert not tops_path(fixture_home).exists()
 
-    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-3.7-argon-high")
+    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-3.7-hydrogen-high")
     for role, rows in sm.ROLE_TABLE.items():
         for provider in rows:
             for fail_open in (False, True):
@@ -1379,7 +1379,7 @@ def test_tops_record_shape_and_change_detection(fixture_home, monkeypatch):
     assert doc["schema"] == "seat-model-tops.v1"
     assert doc["tops"]["codex"] == {"top": "gpt-6-astra", "previous": None, "changed_at": None,
                                     "resolved_at": iso(NOW), "roster_fetched_at": iso_nanos(NOW - 3600)}
-    assert doc["tops"]["agy"]["top"] == "gemini-4-argon"               # the version family, not the level
+    assert doc["tops"]["agy"]["top"] == "gemini-4-hydrogen"               # the version family, not the level
     # A change records the previous top and when it changed.
     entries = live_like_codex_entries() + [entry("gpt-7-nova", 0)]
     write_codex_roster(fixture_home, entries)
@@ -1388,7 +1388,7 @@ def test_tops_record_shape_and_change_detection(fixture_home, monkeypatch):
     codex = read_tops(fixture_home)["tops"]["codex"]
     assert (codex["top"], codex["previous"], codex["changed_at"], codex["resolved_at"]) == \
         ("gpt-7-nova", "gpt-6-astra", iso(NOW + 60), iso(NOW + 60))
-    assert read_tops(fixture_home)["tops"]["agy"]["top"] == "gemini-4-argon"   # other provider kept
+    assert read_tops(fixture_home)["tops"]["agy"]["top"] == "gemini-4-hydrogen"   # other provider kept
     # An unchanged top keeps previous/changed_at and refreshes resolved_at only.
     monkeypatch.setattr(sm, "_now", lambda: NOW + 120)
     sm.resolve("code_reviewer", "codex")
@@ -1472,7 +1472,7 @@ def test_a_poisoned_working_directory_changes_nothing(fixture_home, tmp_path, mo
     (poisoned / ".claude" / "model-policy.yaml").write_text(
         "version: 1\ntiers:\n  complex:\n    claude-code: haiku\n", encoding="utf-8")
     (poisoned / ".claude" / "state" / "seat-model-pins.json").write_text(json.dumps(
-        {"schema": "seat-model-pins.v1", "pins": {"codex": {"top": "gpt-5.5"}, "agy": {"top": "gemini-3.6-argon-low"}}}),
+        {"schema": "seat-model-pins.v1", "pins": {"codex": {"top": "gpt-5.5"}, "agy": {"top": "gemini-3.6-hydrogen-low"}}}),
         encoding="utf-8")
     (poisoned / ".codex" / "models_cache.json").write_text(json.dumps(
         {"fetched_at": iso(NOW), "models": [entry("gpt-poison", 0)]}), encoding="utf-8")
@@ -1582,7 +1582,7 @@ def test_cli_argv_codex_prints_the_pinned_fragment(fixture_home):
 def test_cli_argv_agy_prints_the_model_flag(fixture_home):
     write_agy_cache(fixture_home)
     out = run_cli(["argv", "--role", "consultant_support", "--provider", "agy"])
-    assert (out.returncode, out.stdout) == (0, "--model gemini-4-argon-medium\n")
+    assert (out.returncode, out.stdout) == (0, "--model gemini-4-hydrogen-medium\n")
 
 
 def test_cli_model_prints_the_claude_alias(fixture_home):
@@ -1598,7 +1598,7 @@ def test_cli_emit_json_prints_every_pin(fixture_home):
     out = run_cli(["emit", "--json"])
     assert out.returncode == 0, out.stderr
     doc = json.loads(out.stdout)
-    assert doc["pins"]["arbiter"]["agy"]["model"] == "gemini-4-argon-high"
+    assert doc["pins"]["arbiter"]["agy"]["model"] == "gemini-4-hydrogen-high"
     assert doc["pins"]["consultant_support"]["claude"]["model"] == SUPPORT
 
 
@@ -1630,7 +1630,7 @@ def test_cli_failure_means_nonzero_exit_and_empty_stdout(fixture_home, args, set
 
 def test_cli_succeeds_for_the_control_of_the_failure_cases(fixture_home):
     write_codex_roster(fixture_home)
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
     for args in (["argv", "--role", "code_reviewer", "--provider", "codex"],
                  ["argv", "--role", "consultant_main", "--provider", "agy"],
                  ["model", "--role", "code_reviewer", "--provider", "claude"],
@@ -1782,7 +1782,7 @@ def test_agy_stub_receives_sandbox_and_model_before_p_prompt_last_stdin_at_eof(f
     code, stderr = _bash_stdin_held_open(script, env)
     assert code == 0, stderr
     assert time.monotonic() - started < 5
-    assert _recorded(record) == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-argon-{level}",
+    assert _recorded(record) == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-hydrogen-{level}",
                                  "-p", "PROMPT TEXT"]
     assert (tmp_path / "agy.argv.eof").exists()                         # stdin reached EOF
 
@@ -2770,7 +2770,7 @@ def test_r4_the_agy_roster_is_untouched_by_an_invalid_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
     _write_raw_roster(fixture_home, R4_INVALID_ROSTERS["srl_true"]())
     pin = sm.resolve("consultant_main", "agy", fail_open=False)
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "roster")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "roster")
     assert "roster_invalid" not in pin.provenance
     assert sm.resolve("code_reviewer", "claude").model == MAIN
 
@@ -2847,7 +2847,7 @@ R14_CODEX_TOP_ROLES = ("code_reviewer", "escalation")      # the astra reserve: 
 def test_r14_frozen_slug_is_the_pins_file_top_as_written_for_codex_and_agy(fixture_home):
     write_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-3.7-argon-low"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-3.7-hydrogen-low"})
     assert sm.FROZEN_SLUG == "frozen_slug"
     for role in R14_CODEX_TOP_ROLES:
         prov = sm.resolve(role, "codex").provenance
@@ -2858,7 +2858,7 @@ def test_r14_frozen_slug_is_the_pins_file_top_as_written_for_codex_and_agy(fixtu
     for role, level in (("consultant_main", "high"), ("consultant_support", "medium"), ("arbiter", "high")):
         pin = sm.resolve(role, "agy")
         assert (pin.model, pin.provenance["source"], pin.provenance[sm.FROZEN_SLUG]) == (
-            f"gemini-3.7-argon-{level}", "freeze", "gemini-3.7-argon-low"), role
+            f"gemini-3.7-hydrogen-{level}", "freeze", "gemini-3.7-hydrogen-low"), role
     # CONTROLS in the same HOME: rows that never read the freeze carry no key.
     assert sm.FROZEN_SLUG not in sm.resolve("consultant_support", "codex").provenance      # the sol literal
     for role in sm.ROLE_TABLE:
@@ -2872,13 +2872,13 @@ def test_r14_no_freeze_means_no_frozen_slug(fixture_home, pins):
     if pins == "empty_pins_table":
         write_pins(fixture_home, {})
     elif pins == "agy_only":
-        write_pins(fixture_home, {"agy": "gemini-4-argon-high"})
+        write_pins(fixture_home, {"agy": "gemini-4-hydrogen-high"})
     for role, rows in sm.ROLE_TABLE.items():
         for provider in rows:
             prov = sm.resolve(role, provider).provenance
             if pins == "agy_only" and provider == "agy":
                 # CONTROL: the freeze that does exist is recorded, so the absence elsewhere is not an accident
-                assert (prov["source"], prov[sm.FROZEN_SLUG]) == ("freeze", "gemini-4-argon-high"), role
+                assert (prov["source"], prov[sm.FROZEN_SLUG]) == ("freeze", "gemini-4-hydrogen-high"), role
             else:
                 assert sm.FROZEN_SLUG not in prov, (role, provider, prov)
                 assert prov["source"] != "freeze", (role, provider)
@@ -2887,16 +2887,16 @@ def test_r14_no_freeze_means_no_frozen_slug(fixture_home, pins):
 def test_r14_frozen_slug_follows_the_final_source_not_the_pins_file(fixture_home, monkeypatch):
     write_codex_roster(fixture_home)
     write_agy_cache(fixture_home)
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
     # (a) a protected seat's env EQUAL to the frozen model is accepted: source env -> no frozen_slug
     monkeypatch.setenv("SEAT_TEST_ENV", "gpt-5.6-sol")
     equal = sm.resolve("code_reviewer", "codex", env_var="SEAT_TEST_ENV")
     assert (equal.model, equal.provenance["source"]) == ("gpt-5.6-sol", "env")
     assert sm.FROZEN_SLUG not in equal.provenance
     # (b) a non-protected agy seat whose env slug is accepted over the freeze: source env -> no frozen_slug
-    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-3.6-argon-medium")
+    monkeypatch.setenv("SEAT_TEST_ENV", "gemini-3.6-hydrogen-medium")
     agy_env = sm.resolve("consultant_support", "agy", env_var="SEAT_TEST_ENV")
-    assert (agy_env.model, agy_env.provenance["source"]) == ("gemini-3.6-argon-medium", "env")
+    assert (agy_env.model, agy_env.provenance["source"]) == ("gemini-3.6-hydrogen-medium", "env")
     assert sm.FROZEN_SLUG not in agy_env.provenance
     # CONTROL: a REFUSED env keeps the freeze, and the freeze is recorded beside the refusal
     monkeypatch.setenv("SEAT_TEST_ENV", "gpt-6-astra")
@@ -2916,14 +2916,14 @@ def test_r14_frozen_slug_follows_the_final_source_not_the_pins_file(fixture_home
 
 
 def test_r14_a_freeze_honoured_without_a_usable_roster_still_records_its_slug(fixture_home):
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-3.7-argon-low"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-3.7-hydrogen-low"})
     # absent rosters: both freezes are honoured unvalidated
     codex_absent = sm.resolve("code_reviewer", "codex", fail_open=False).provenance
     assert (codex_absent["source"], codex_absent[sm.FROZEN_SLUG], codex_absent["roster_fetched_at"]) == (
         "freeze", "gpt-5.6-sol", None)
     agy_absent = sm.resolve("consultant_main", "agy", fail_open=False)
     assert (agy_absent.model, agy_absent.provenance["source"], agy_absent.provenance[sm.FROZEN_SLUG]) == (
-        "gemini-3.7-argon-high", "freeze", "gemini-3.7-argon-low")
+        "gemini-3.7-hydrogen-high", "freeze", "gemini-3.7-hydrogen-low")
     # an INVALID codex roster (R4): still honoured, recorded roster_invalid AND frozen_slug
     _write_raw_roster(fixture_home, R4_INVALID_ROSTERS["srl_true"]())
     invalid = sm.resolve("escalation", "codex", fail_open=False).provenance
@@ -2946,11 +2946,11 @@ def test_r14_emit_carries_frozen_slug_under_a_freeze_and_is_unchanged_with_an_em
     assert not any(sm.FROZEN_SLUG in item["provenance"]
                    for provs in empty_table["pins"].values() for item in provs.values())
     # CONTROL: a freeze in the same HOME puts the pins-file slug on exactly the frozen TOP pins
-    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-low"})
+    write_pins(fixture_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-low"})
     frozen = sm.emit()
     expected = {(role, provider): None for (role, provider) in slugs(frozen)}
     expected.update({(role, "codex"): "gpt-5.6-sol" for role in R14_CODEX_TOP_ROLES})
-    expected.update({(role, "agy"): "gemini-4-argon-low" for role in ("consultant_main", "consultant_support", "arbiter")})
+    expected.update({(role, "agy"): "gemini-4-hydrogen-low" for role in ("consultant_main", "consultant_support", "arbiter")})
     assert slugs(frozen) == expected
     for (role, provider), slug in expected.items():                      # provenance only: pins match resolve()
         item, pin = frozen["pins"][role][provider], sm.resolve(role, provider)
@@ -3796,7 +3796,7 @@ def test_d16_size_applies_to_codex_and_agy_only(fixture_home):
         sm.resolve("consultant_main", "claude", size="light")
     # CONTROL: the same seats resolve fine without a size.
     assert sm.resolve("consultant_main", "claude").model == MAIN
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"
 
 
 AGY_LEVEL_BY_SIZE_LITERAL = {"light": "low", "medium": "medium", "complex": "high"}
@@ -3809,21 +3809,21 @@ def test_367c_the_agy_level_follows_the_size_and_the_role_level_stands_unsized(f
     size the role row's level stands. Literals, never re-derived from the roster."""
     sized_home(fixture_home)
     unsized_pin = sm.resolve(role, "agy")
-    assert unsized_pin.model == f"gemini-4-argon-{unsized}"
+    assert unsized_pin.model == f"gemini-4-hydrogen-{unsized}"
     assert "size" not in unsized_pin.provenance and "size_source" not in unsized_pin.provenance
     for size, level in AGY_LEVEL_BY_SIZE_LITERAL.items():
         pin = sm.resolve(role, "agy", size=size)
-        assert pin.model == f"gemini-4-argon-{level}", (role, size)
-        assert pin.argv_fragment == ("--model", f"gemini-4-argon-{level}")
+        assert pin.model == f"gemini-4-hydrogen-{level}", (role, size)
+        assert pin.argv_fragment == ("--model", f"gemini-4-hydrogen-{level}")
         assert (pin.provenance["size"], pin.provenance["size_source"]) == (size, "routing")
-        assert pin.provenance["requested_selector"] == f"TOP-argon-{level}"
+        assert pin.provenance["requested_selector"] == f"TOP-hydrogen-{level}"
         assert pin.effort is None                      # the size picks the model (its level), never an effort
 
 
 def test_367c_a_user_request_serves_the_high_agy_level_whatever_the_size(fixture_home):
     sized_home(fixture_home)
     pin = sm.resolve("consultant_support", "agy", size="light", user_request=True)
-    assert pin.model == "gemini-4-argon-high"
+    assert pin.model == "gemini-4-hydrogen-high"
     assert pin.provenance["requested_by"] == "user"
 
 
@@ -3833,24 +3833,24 @@ def test_367c_forge_size_drives_the_agy_level_only_when_the_call_opts_in(fixture
     sized_home(fixture_home)
     write_forge_size(project, "complex\n")
     assert sm.resolve("consultant_support", "agy", size="light", project_root=project).model == \
-        "gemini-4-argon-high"
+        "gemini-4-hydrogen-high"
     write_forge_size(project, "light\n")
-    assert sm.resolve("consultant_main", "agy", size="light", project_root=project).model == "gemini-4-argon-low"
+    assert sm.resolve("consultant_main", "agy", size="light", project_root=project).model == "gemini-4-hydrogen-low"
     # CONTROL: unsized, no forge file is read and the role level stands.
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"
 
 
 def test_367c_the_cli_serves_the_sized_agy_level(fixture_home, capsys, monkeypatch):
     sized_home(fixture_home)
     monkeypatch.chdir(fixture_home)            # no .forge/size here
     base = ["argv", "--role", "consultant_main", "--provider", "agy"]
-    assert cli(capsys, base + ["--size", "light"])[:2] == (sm.EXIT_OK, "--model gemini-4-argon-low\n")
-    assert cli(capsys, base + ["--size", "medium"])[:2] == (sm.EXIT_OK, "--model gemini-4-argon-medium\n")
-    assert cli(capsys, base + ["--size", "complex"])[:2] == (sm.EXIT_OK, "--model gemini-4-argon-high\n")
-    assert cli(capsys, base)[:2] == (sm.EXIT_OK, "--model gemini-4-argon-high\n")
+    assert cli(capsys, base + ["--size", "light"])[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-low\n")
+    assert cli(capsys, base + ["--size", "medium"])[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-medium\n")
+    assert cli(capsys, base + ["--size", "complex"])[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-high\n")
+    assert cli(capsys, base)[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-high\n")
     support = ["argv", "--role", "consultant_support", "--provider", "agy"]
-    assert cli(capsys, support + ["--size", "light"])[:2] == (sm.EXIT_OK, "--model gemini-4-argon-low\n")
-    assert cli(capsys, support)[:2] == (sm.EXIT_OK, "--model gemini-4-argon-medium\n")
+    assert cli(capsys, support + ["--size", "light"])[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-low\n")
+    assert cli(capsys, support)[:2] == (sm.EXIT_OK, "--model gemini-4-hydrogen-medium\n")
 
 
 def test_367c_a_bad_level_map_fails_the_roster_invariants():
@@ -4043,7 +4043,7 @@ def test_d16_cli_user_request_on_agy_serves_the_high_level(fixture_home, capsys,
     monkeypatch.chdir(fixture_home)
     code, out, _ = cli(capsys, ["argv", "--role", "consultant_support", "--provider", "agy",
                                 "--user-request"])
-    assert (code, out) == (sm.EXIT_OK, "--model gemini-4-argon-high\n")
+    assert (code, out) == (sm.EXIT_OK, "--model gemini-4-hydrogen-high\n")
     # CONTROL: the same flag on the codex seat is accepted and forces TOP.
     assert "gpt-6-astra" in cli(capsys, ["argv", "--role", "consultant_main", "--provider",
                                          "codex", "--size", "light", "--user-request"])[1]
@@ -4107,7 +4107,7 @@ def test_l12_the_default_emit_is_unchanged_and_only_a_sized_emit_gains_keys(fixt
     for provider in ("claude", "codex"):
         assert light["pins"]["consultant_support"][provider] == default["pins"]["consultant_support"][provider]
     for role in ("consultant_main", "consultant_support", "arbiter"):
-        assert light["pins"][role]["agy"]["model"] == "gemini-4-argon-low", role
+        assert light["pins"][role]["agy"]["model"] == "gemini-4-hydrogen-low", role
     assert light["pins"]["arbiter"]["codex"]["model"] == STD            # the astra reserve: Sol at every size
     assert light["pins"]["escalation"]["codex"]["model"] == "gpt-6-astra"  # the reserve: TOP at every size
     for role in ("code_reviewer", "consultant_main", "arbiter", "escalation"):
@@ -4718,7 +4718,7 @@ def test_roster_reversibility_seat_model_follows_both_pairs(fixture_home, projec
     assert doc["pins"]["code_reviewer"]["codex"]["model"] == "gpt-6-astra"
     assert doc["pins"]["consultant_support"]["codex"]["model"] == codex_support
     assert fresh.resolve("code_reviewer", "codex", size="light").model == codex_std
-    assert doc["pins"]["arbiter"]["agy"]["model"] == "gemini-4-argon-high"
+    assert doc["pins"]["arbiter"]["agy"]["model"] == "gemini-4-hydrogen-high"
     # astra unavailable -> the substitute is the role's Claude row, whichever tier that is
     code = fresh.main(["substitute", "--role", "code_reviewer", "--use", "audit", "--reason", "capacity_twice",
                        "--project-root", str(project), "--requested-model", "gpt-6-astra"])
@@ -5285,7 +5285,7 @@ def test_322_fr1_quota_probe_error_is_accepted_by_substitute(fixture_home, proje
 
 
 # =========================================================================== #
-# #367 WP-A - the agy family is roster DATA (model_roster.AGY_FAMILY, rev 6: argon)
+# #367 WP-A - the agy family is roster DATA (model_roster.AGY_FAMILY, rev 6: hydrogen)
 #
 # Flash, the family agy served until rev 6, is refused on every agy path (roster, freeze, env and
 # harness literal); a recorded flash incumbent is replaced even on a stale cache; and an invalid
@@ -5295,7 +5295,7 @@ FLASH_SLUG = "gemini-3.8-flash-high"
 
 
 def test_367_the_family_rule_is_built_from_the_roster():
-    assert sm.AGY_FAMILY == model_roster.AGY_FAMILY == "argon"
+    assert sm.AGY_FAMILY == model_roster.AGY_FAMILY == "hydrogen"
     assert sm.AGY_HARNESS_VERSION == model_roster.AGY_HARNESS_VERSION == "4"
     assert sm.AGY_FAMILY_PATTERN == r"^gemini-\d{1,9}(\.\d{1,9})*-" + sm.AGY_FAMILY + r"-(high|medium|low)$"
     assert sm.KIND_TOP_AGY == "top_agy"
@@ -5309,8 +5309,8 @@ def test_367_a_flash_slug_is_refused_on_the_roster_path(fixture_home):
     write_agy_cache(fixture_home, ["gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.9-flash-high"])
     with pytest.raises(sm.SeatModelError, match="agy family rule"):
         sm.resolve("consultant_main", "agy", fail_open=False)
-    pin = sm.resolve("consultant_main", "agy", fail_open=True)            # fail_open: the argon literal
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-high", "harness_literal")
+    pin = sm.resolve("consultant_main", "agy", fail_open=True)            # fail_open: the hydrogen literal
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-high", "harness_literal")
     assert "agy family rule" in pin.provenance["fallback_reason"]
 
 
@@ -5329,67 +5329,67 @@ def test_367_a_flash_slug_is_refused_on_the_env_path(fixture_home, monkeypatch):
     write_agy_cache(fixture_home)
     monkeypatch.setenv("SEAT_TEST_ENV", FLASH_SLUG)
     pin = sm.resolve("consultant_support", "agy", env_var="SEAT_TEST_ENV")
-    assert (pin.model, pin.provenance["source"]) == ("gemini-4-argon-medium", "roster")
+    assert (pin.model, pin.provenance["source"]) == ("gemini-4-hydrogen-medium", "roster")
     assert pin.provenance["env_override_refused"]["value"] == FLASH_SLUG
-    assert "agy serves Gemini argon only" in pin.provenance["env_override_refused"]["reason"]
+    assert "agy serves Gemini hydrogen only" in pin.provenance["env_override_refused"]["reason"]
 
 
 def test_367_a_flash_slug_is_refused_on_the_harness_literal_path(fixture_home, monkeypatch):
     monkeypatch.setattr(sm, "AGY_HARNESS_TEMPLATE", "gemini-3.8-flash-{level}")
     for fail_open in (False, True):
-        with pytest.raises(sm.SeatModelError, match="agy serves Gemini argon only"):
+        with pytest.raises(sm.SeatModelError, match="agy serves Gemini hydrogen only"):
             sm.resolve("consultant_main", "agy", fail_open=fail_open)
 
 
-def test_367_a_cache_listing_both_families_picks_argon(fixture_home):
+def test_367_a_cache_listing_both_families_picks_hydrogen(fixture_home):
     write_agy_cache(fixture_home, ["gemini-9.9-flash-high", "gemini-9.9-flash-medium",   # a NEWER flash version
-                                   "gemini-4-argon-high", "gemini-4-argon-medium", "gemini-4-argon-low"])
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4-argon-medium"
-    assert sm.resolve("arbiter", "agy").provenance["requested_selector"] == "TOP-argon-high"
+                                   "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"])
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4-hydrogen-medium"
+    assert sm.resolve("arbiter", "agy").provenance["requested_selector"] == "TOP-hydrogen-high"
 
 
-def test_367_a_cache_listing_only_flash_fails_closed_or_falls_to_the_argon_literal(fixture_home):
+def test_367_a_cache_listing_only_flash_fails_closed_or_falls_to_the_hydrogen_literal(fixture_home):
     write_agy_cache(fixture_home, ["gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.8-flash-low"])
     for role, level in (("consultant_main", "high"), ("consultant_support", "medium"), ("arbiter", "high")):
         with pytest.raises(sm.SeatModelError, match="no eligible agy model"):
             sm.resolve(role, "agy", fail_open=False)
         pin = sm.resolve(role, "agy", fail_open=True)
-        assert (pin.model, pin.provenance["source"]) == (f"gemini-4-argon-{level}", "harness_literal"), role
+        assert (pin.model, pin.provenance["source"]) == (f"gemini-4-hydrogen-{level}", "harness_literal"), role
 
 
-def test_367_a_newer_argon_version_wins(fixture_home):
-    write_agy_cache(fixture_home, ["gemini-4-argon-high", "gemini-4.1-argon-high", "gemini-4-argon-medium"])
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4.1-argon-high"
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4-argon-medium"      # level-specific
+def test_367_a_newer_hydrogen_version_wins(fixture_home):
+    write_agy_cache(fixture_home, ["gemini-4-hydrogen-high", "gemini-4.1-hydrogen-high", "gemini-4-hydrogen-medium"])
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4.1-hydrogen-high"
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4-hydrogen-medium"      # level-specific
 
 
 def test_367_a_stale_flash_incumbent_is_replaced_recorded_and_announced_once(fixture_home):
     """Sol C9: a recorded flash top (the live state before rev 6) is never kept, even on a stale cache that
-    still lists flash. The argon family is recorded with the flash family as `previous`, which the digest
+    still lists flash. The hydrogen family is recorded with the flash family as `previous`, which the digest
     announces; a second resolution rewrites nothing that would re-arm the announcement."""
-    mixed = ["gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-4-argon-high", "gemini-4-argon-medium"]
+    mixed = ["gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium"]
     write_agy_cache(fixture_home, mixed, fetched_at=iso(NOW - 9 * DAY))   # stale
     write_tops(fixture_home, {"agy": "gemini-3.8-flash"})
     pin = sm.resolve("consultant_main", "agy")
-    assert (pin.model, pin.provenance.get("roster_stale")) == ("gemini-4-argon-high", True)
+    assert (pin.model, pin.provenance.get("roster_stale")) == ("gemini-4-hydrogen-high", True)
     first = read_tops(fixture_home)["tops"]["agy"]
-    assert (first["top"], first["previous"]) == ("gemini-4-argon", "gemini-3.8-flash")
+    assert (first["top"], first["previous"]) == ("gemini-4-hydrogen", "gemini-3.8-flash")
     assert first["changed_at"] == iso(NOW)
     # A later resolution (another level, a later time) keeps the recorded change as it was.
     sm_now = NOW + 3600
     sm._now = lambda: sm_now                                               # restored by fixture_home's monkeypatch
-    assert sm.resolve("consultant_support", "agy").model == "gemini-4-argon-medium"
+    assert sm.resolve("consultant_support", "agy").model == "gemini-4-hydrogen-medium"
     second = read_tops(fixture_home)["tops"]["agy"]
     assert (second["top"], second["previous"], second["changed_at"]) == \
-        ("gemini-4-argon", "gemini-3.8-flash", first["changed_at"])
+        ("gemini-4-hydrogen", "gemini-3.8-flash", first["changed_at"])
 
 
 def test_367_a_same_family_stale_incumbent_is_still_kept(fixture_home):
     """CONTROL: the stale-cache rule for an incumbent OF the family is unchanged - it is kept, unrecorded."""
-    write_agy_cache(fixture_home, ["gemini-4-argon-high", "gemini-4.1-argon-high"], fetched_at=iso(NOW - 9 * DAY))
-    write_tops(fixture_home, {"agy": "gemini-4-argon"})
-    assert sm.resolve("consultant_main", "agy").model == "gemini-4-argon-high"
+    write_agy_cache(fixture_home, ["gemini-4-hydrogen-high", "gemini-4.1-hydrogen-high"], fetched_at=iso(NOW - 9 * DAY))
+    write_tops(fixture_home, {"agy": "gemini-4-hydrogen"})
+    assert sm.resolve("consultant_main", "agy").model == "gemini-4-hydrogen-high"
     assert read_tops(fixture_home)["tops"]["agy"]["previous"] is None
 
 
@@ -5406,7 +5406,7 @@ def _import_with_roster(tmp_path, assignments: str) -> subprocess.CompletedProce
 
 
 @pytest.mark.parametrize("assignments,needle", [
-    ("r.AGY_FAMILY = 'Argon'\nr.HISTORY = r.HISTORY[:-1] + (dict(r.HISTORY[-1], agy_family='Argon'),)",
+    ("r.AGY_FAMILY = 'Hydrogen'\nr.HISTORY = r.HISTORY[:-1] + (dict(r.HISTORY[-1], agy_family='Hydrogen'),)",
      "AGY_FAMILY must match"),
     ("r.AGY_FAMILY = 'fl(ash'\nr.HISTORY = r.HISTORY[:-1] + (dict(r.HISTORY[-1], agy_family='fl(ash'),)",
      "AGY_FAMILY must match"),

@@ -30,10 +30,19 @@ encoding=" was not missing knowledge; it was unenforced knowledge. The fix that 
 
     add       record a lesson
     list      what is open, and where each one is headed
+    show      one lesson in full: its cue, evidence and confidence (read-only)
     classify  set the taxonomy (and therefore the destination)
-    route     name the target skill / mechanism
+    grade     set the evidence grade: cue, evidence, confidence
+    route     name the target skill / mechanism (refused without evidence)
     close     applied, or rejected with a reason
     report    the routing backlog, grouped by destination
+
+EVIDENCE GRADE (2026-12-02, from the Harness2 review). A lesson drawn from one noisy
+observation is a hypothesis, not a rule. Each lesson can carry a `cue` (the shape of
+situation it applies to, not this incident's facts), `evidence` (what it rests on: runs,
+sessions, counts) and a `confidence` (high | medium | low). `route` refuses a lesson with
+no evidence: a lesson without evidence is a guess. Older rows without the fields read as
+ungraded and stay readable.
 
 Stdlib only. Atomic writes, UTF-8 everywhere, no platform-exclusive imports -- this file is
 dogfood for `writing-portable-python` and must lint clean under its own E/W codes.
@@ -59,6 +68,9 @@ CLASSIFICATIONS = {
     "one_off": "none",
 }
 STATUSES = ("open", "classified", "routed", "applied", "rejected")
+CONFIDENCES = ("high", "medium", "low")
+NO_EVIDENCE_MSG = ("a lesson without evidence is a guess: add it with `grade`, "
+                   "or close --reject")
 
 
 def _now() -> str:
@@ -113,6 +125,18 @@ def _find(records: list[dict], lesson_id: str) -> dict | None:
     return None
 
 
+def _confidence(r: dict) -> str:
+    """The grade shown beside a lesson. Older rows predate the field: they read as '-'."""
+    return r.get("confidence") or "-"
+
+
+def _apply_grade(rec: dict, args) -> None:
+    for field in ("cue", "evidence", "confidence"):
+        val = getattr(args, field, None)
+        if val is not None:
+            rec[field] = val
+
+
 def cmd_add(args) -> int:
     records = _read(args.ledger)
     rec = {
@@ -127,7 +151,11 @@ def cmd_add(args) -> int:
         "target": None,
         "status": "open",
         "rationale": "",
+        "cue": "",
+        "evidence": "",
+        "confidence": None,
     }
+    _apply_grade(rec, args)
     if args.classify:
         rec["classification"] = args.classify
         rec["destination"] = CLASSIFICATIONS[args.classify]
@@ -162,6 +190,23 @@ def cmd_classify(args) -> int:
     return 0
 
 
+def cmd_grade(args) -> int:
+    records = _read(args.ledger)
+    rec = _find(records, args.id)
+    if rec is None:
+        print(f"! no lesson {args.id}", file=sys.stderr)
+        return 3
+    if args.cue is None and args.evidence is None and args.confidence is None:
+        print("! grade needs at least one of --cue, --evidence, --confidence",
+              file=sys.stderr)
+        return 3
+    _apply_grade(rec, args)
+    _write(args.ledger, records)
+    print(f"{rec['id']}  confidence {_confidence(rec)}  evidence: "
+          f"{rec.get('evidence') or '(none)'}")
+    return 0
+
+
 def cmd_route(args) -> int:
     records = _read(args.ledger)
     rec = _find(records, args.id)
@@ -171,6 +216,9 @@ def cmd_route(args) -> int:
     if rec.get("destination") in (None, "none"):
         print(f"! {args.id} is {rec.get('classification') or 'unclassified'} — "
               f"classify it to a routable class first", file=sys.stderr)
+        return 3
+    if not str(rec.get("evidence") or "").strip():
+        print(f"! {args.id}: {NO_EVIDENCE_MSG}", file=sys.stderr)
         return 3
     rec["target"] = args.target
     rec["status"] = "routed"
@@ -207,7 +255,27 @@ def cmd_list(args) -> int:
     for r in records:
         cls = r.get("classification") or "-"
         tgt = r.get("target") or "-"
-        print(f"{r['id']}  {r.get('status',''):<10} {cls:<18} {tgt:<28} {r.get('title','')}")
+        print(f"{r['id']}  {r.get('status',''):<10} {cls:<18} {_confidence(r):<6} "
+              f"{tgt:<28} {r.get('title','')}")
+    return 0
+
+
+def cmd_show(args) -> int:
+    """One lesson in full, with its evidence grade. Reads only."""
+    rec = _find(_read(args.ledger), args.id)
+    if rec is None:
+        print(f"! no lesson {args.id}", file=sys.stderr)
+        return 3
+    print(f"{rec['id']}  {rec.get('title', '')}")
+    for label, value in (("status", rec.get("status") or "-"),
+                         ("classification", rec.get("classification") or "-"),
+                         ("target", rec.get("target") or "-"),
+                         ("cue", rec.get("cue") or "(none)"),
+                         ("evidence", rec.get("evidence") or "(none)"),
+                         ("confidence", _confidence(rec)),
+                         ("what happened", rec.get("what_happened") or "(none)"),
+                         ("rationale", rec.get("rationale") or "(none)")):
+        print(f"  {label}: {value}")
     return 0
 
 
@@ -225,7 +293,7 @@ def cmd_report(args) -> int:
     if unclassified:
         print(f"  UNCLASSIFIED ({len(unclassified)}) — these route nowhere until triaged:")
         for r in unclassified:
-            print(f"    {r['id']}  {r.get('title','')}")
+            print(f"    {r['id']}  [conf {_confidence(r)}]  {r.get('title','')}")
         print()
 
     for dest, header in (("skill", "→ SKILL edits (capability gaps: the knowledge is missing)"),
@@ -239,11 +307,20 @@ def cmd_report(args) -> int:
         print(f"  {header}")
         for r in group:
             mark = "done" if r.get("status") == "applied" else r.get("status", "")
-            print(f"    {r['id']}  [{mark}]  {r.get('target') or '(unrouted)'}  "
-                  f"— {r.get('title','')}")
+            print(f"    {r['id']}  [{mark}]  [conf {_confidence(r)}]  "
+                  f"{r.get('target') or '(unrouted)'}  — {r.get('title','')}")
         print()
 
     return 2 if pending else 0
+
+
+def _grade_args(p) -> None:
+    p.add_argument("--cue", default=None,
+                   help="the shape of situation the lesson applies to, not this "
+                        "incident's facts")
+    p.add_argument("--evidence", default=None,
+                   help="what it rests on: runs, sessions, counts")
+    p.add_argument("--confidence", default=None, choices=CONFIDENCES)
 
 
 def main() -> int:
@@ -263,7 +340,13 @@ def main() -> int:
                    help="how it surfaced — 'user' repeatedly dominates here, which is "
                         "itself the signal worth tracking")
     p.add_argument("--classify", choices=sorted(CLASSIFICATIONS))
+    _grade_args(p)
     p.set_defaults(func=cmd_add)
+
+    p = sub.add_parser("grade", help="set the evidence grade: cue, evidence, confidence")
+    p.add_argument("id")
+    _grade_args(p)
+    p.set_defaults(func=cmd_grade)
 
     p = sub.add_parser("classify", help="set the taxonomy, and therefore the destination")
     p.add_argument("id")
@@ -285,6 +368,10 @@ def main() -> int:
     p = sub.add_parser("list", help="one line per lesson")
     p.add_argument("--status", choices=STATUSES)
     p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("show", help="one lesson in full: cue, evidence, confidence (read-only)")
+    p.add_argument("id")
+    p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("report", help="the backlog, grouped by destination")
     p.set_defaults(func=cmd_report)

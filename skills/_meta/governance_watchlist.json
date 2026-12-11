@@ -44,7 +44,6 @@
       "id": "meta-docs",
       "role": "orchestration-meta-docs",
       "files": [
-        "skills/_meta/hard-rules-checklist.md",
         "skills/_meta/test_plan_schema.json"
       ],
       "schema_twins": []

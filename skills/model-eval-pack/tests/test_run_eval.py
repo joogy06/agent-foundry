@@ -169,3 +169,13 @@ def test_file_key_cannot_escape_workspace(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         r.make_workspace(tmp_path, {"id": "x", "files": {"../out.txt": "x"}}, "t")
+
+
+def test_agy_quota_error_is_unscored(monkeypatch, tmp_path):
+    """2026-12-02: agy's 429 counted as a model failure; it is a gap in the run."""
+    err = ('error: Individual quota reached. Resets in 4h8m.\nAGY_ERROR: {"status":"RESOURCE_EXHAUSTED",'
+           '"error_code":429}')
+    monkeypatch.setattr(r, "call", lambda *a, **k: ("", err, 1))
+    assert r.AgyProvider().run(r.Model("m", "agy", "m"), "sandbox", "q", tmp_path, 5).status == "skipped_quota"
+    monkeypatch.setattr(r, "call", lambda *a, **k: ("", "jetski: no output produced", 1))
+    assert r.AgyProvider().run(r.Model("m", "agy", "m"), "sandbox", "q", tmp_path, 5).status == "error"

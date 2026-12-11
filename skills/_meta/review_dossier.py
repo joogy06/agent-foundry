@@ -90,6 +90,18 @@ it `full`, while a binary, submodule or size omission still makes it
 telemetry -- which sort before `skills/` -- spent the path-ordered sample
 before any code was reached.
 
+EVIDENCE ARCHIVES (`--evidence-archive DIR`, repeatable) are review output and
+other evidence a cycle stores in the repo (`docs/reviews` in forge close-out).
+A file under one (a strict descendant of a repo-relative directory, matched
+on whole path segments; the archive path itself, a file or a symlink there,
+stays reviewable) is carried in no part, spends no budget, and is listed as an
+omission with reason `evidence` and no hunk; a rename counts only when BOTH
+of its paths are under one. A RISK-TAGGED file is never evidence: it stays in
+its part. `evidence` counts like `bookkeeping` in `coverage`, but the manifest
+also carries `evidence_listed` and `coverage_text` (`full; N evidence files
+listed without content`), and the dossier header quotes `coverage_text`, so a
+review never reads as plain `full` while it saw none of an archive's content.
+
 Two more silences are refused. A `--base` that does not resolve to a commit
 is an ERROR naming the ref, never an empty committed set reported as `full`
 coverage; the one exemption is an unborn repository at the default base
@@ -165,6 +177,11 @@ BOOKKEEPING_DIRS = frozenset({
 #: The omission reason a bookkeeping entry is listed under. It is the only
 #: reason that does not make the dossier's coverage partial.
 OMISSION_BOOKKEEPING = "bookkeeping"
+#: The omission reason of a file under an `--evidence-archive` directory. Like
+#: bookkeeping it leaves `coverage` alone; `coverage_text` says it was listed.
+OMISSION_EVIDENCE = "evidence"
+#: Omission reasons that are scope rules, not gaps.
+SCOPE_OMISSIONS = frozenset({OMISSION_BOOKKEEPING, OMISSION_EVIDENCE})
 #: `content_kind` of an untracked symlink, carried as its link-target string.
 CONTENT_KIND_LINK_TARGET = "link_target"
 
@@ -489,6 +506,34 @@ def _entry_is_bookkeeping(entry: FileEntry) -> bool:
         entry.old_path is None or is_bookkeeping(entry.old_path))
 
 
+def normalize_archive(path: str) -> str:
+    """A repo-relative `--evidence-archive` directory, without `./` or a
+    trailing slash. Empty, absolute or `..` paths are refused."""
+    text = str(path).replace("\\", "/").strip()
+    while text.startswith("./"):
+        text = text[2:]
+    text = text.rstrip("/")
+    if not text or text.startswith("/") or ".." in text.split("/"):
+        raise DossierError(
+            "--evidence-archive must be a repo-relative directory: "
+            "{0!r}".format(path))
+    return text
+
+
+def _under(path: Optional[str], archives: Sequence[str]) -> bool:
+    if not path:
+        return False
+    return any(path.startswith(a + "/") for a in archives)   # strict descendants only
+
+
+def _entry_is_evidence(entry: "FileEntry", archives: Sequence[str]) -> bool:
+    """Under an evidence archive (BOTH paths, for a rename) and not risk-tagged."""
+    if not archives or entry.tags:
+        return False
+    return _under(entry.path, archives) and (
+        entry.old_path is None or _under(entry.old_path, archives))
+
+
 def _tag(path: str, old_path: Optional[str] = None) -> Tuple[object, ...]:
     """Risk tags of `path` AND, for a rename, of its OLD path.
 
@@ -654,7 +699,8 @@ def _omit(entry: FileEntry, reason: str, detail: str) -> Dict[str, object]:
 
 
 def plan_parts(entries: Sequence[FileEntry],
-               cap_tokens: int = SIZE_CAP_TOKENS) -> Plan:
+               cap_tokens: int = SIZE_CAP_TOKENS,
+               evidence_archives: Sequence[str] = ()) -> Plan:
     """Split `entries` into at most `MAX_PARTS` parts, listing every omission.
 
     Project bookkeeping is out of scope before any of this: it is listed as
@@ -670,7 +716,11 @@ def plan_parts(entries: Sequence[FileEntry],
     Risk-tagged files are never dropped for size. If they alone exceed the cap
     the dossier says so (`risk_tagged_exceeds_cap`) rather than trimming the
     one set of files the tagger exists to protect.
+
+    A file under an `evidence_archives` directory that carries no risk tag is,
+    like bookkeeping, listed as an `evidence` omission and never carried.
     """
+    archives = [normalize_archive(a) for a in evidence_archives]
     omissions: List[Dict[str, object]] = []
     carried: List[FileEntry] = []
     for entry in entries:
@@ -681,6 +731,11 @@ def plan_parts(entries: Sequence[FileEntry],
                 entry, OMISSION_BOOKKEEPING,
                 "project bookkeeping is out of review scope; carried in no "
                 "part and never counted against the budget"))
+        elif _entry_is_evidence(entry, archives):
+            omissions.append(_omit(
+                entry, OMISSION_EVIDENCE,
+                "under an evidence archive: listed without content and "
+                "never counted against the budget"))
         elif entry.submodule:
             omissions.append(_omit(entry, "submodule",
                                    "submodule pointer; no text content"))
@@ -745,8 +800,17 @@ def _coverage(omissions: Sequence[Dict[str, object]]) -> str:
     scope rule, not a gap: were it counted, every real cycle (which always
     touches progress/ or the checkpoint) would read `partial` and the word
     would stop distinguishing a size-driven code gap from anything else."""
-    return ("partial" if any(o.get("reason") != OMISSION_BOOKKEEPING
+    return ("partial" if any(o.get("reason") not in SCOPE_OMISSIONS
                              for o in omissions) else "full")
+
+
+def coverage_text(coverage: str, evidence_listed: int) -> str:
+    """The coverage a header and a review report quote: never plain `full`
+    when evidence files were listed without their content."""
+    if not evidence_listed:
+        return coverage
+    return "{0}; {1} evidence file{2} listed without content".format(
+        coverage, evidence_listed, "" if evidence_listed == 1 else "s")
 
 
 # --------------------------------------------------------------------------
@@ -821,10 +885,13 @@ def build_dossier(root: str, base: str = DEFAULT_BASE,
                   cap_tokens: int = SIZE_CAP_TOKENS,
                   size: Optional[str] = None,
                   size_source: Optional[str] = None,
-                  user_request: bool = False) -> Dossier:
+                  user_request: bool = False,
+                  evidence_archives: Sequence[str] = ()) -> Dossier:
     """Collect, tag, split and render -- deterministically."""
     facts, entries = collect_entries(root, base)
-    plan = plan_parts(entries, cap_tokens)
+    plan = plan_parts(entries, cap_tokens, evidence_archives)
+    evidence_listed = sum(1 for o in plan.omissions
+                          if o.get("reason") == OMISSION_EVIDENCE)
     parts_entries = [p for p in plan.parts if p] or [[]]
     parts_entries = parts_entries[:MAX_PARTS]
 
@@ -851,6 +918,8 @@ def build_dossier(root: str, base: str = DEFAULT_BASE,
         "entries": [e.to_dict() for e in entries],
         "parts": len(parts_entries),
         "coverage": plan.coverage,
+        "coverage_text": coverage_text(plan.coverage, evidence_listed),
+        "evidence_listed": evidence_listed,
         "omissions": plan.omissions,
         "cap_tokens": cap_tokens,
         "total_tokens": sum(e.tokens for e in entries),
@@ -884,6 +953,7 @@ def _render_part(manifest: Dict[str, object], entries: Sequence[FileEntry],
     lines: List[str] = []
     lines.append("### REVIEW DOSSIER {0} part {1}/{2} nonce={3}".format(
         SCHEMA, part, parts, nonce))
+    lines.append("### COVERAGE {0}".format(manifest["coverage_text"]))
     lines.append("### READ-THIS-FIRST")
     lines.append(READ_THIS_FIRST)
     lines.append("### SPOT-READ-POLICY")
@@ -984,6 +1054,11 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="provenance of the declared size")
     parser.add_argument("--user-request", action="store_true",
                         help="the user asked for TOP; suppresses promotion")
+    parser.add_argument("--evidence-archive", action="append", default=[],
+                        metavar="DIR",
+                        help="repo-relative directory of evidence (e.g. "
+                             "docs/reviews): its files are listed without "
+                             "content; repeatable")
     parser.add_argument("--json", action="store_true",
                         help="emit the manifest as canonical JSON")
     return parser
@@ -995,7 +1070,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         dossier = build_dossier(
             args.root, base=args.base, cap_tokens=args.cap_tokens,
             size=args.size, size_source=args.size_source,
-            user_request=args.user_request)
+            user_request=args.user_request,
+            evidence_archives=args.evidence_archive)
         dest = resolve_destination(
             args.root, args.dest, str(dossier.manifest.get("head") or ""))
         written = write_dossier(dossier, dest)
@@ -1006,7 +1082,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(_canonical(dossier.manifest))
         return 0
     print("parts={0} coverage={1} files={2} tokens={3}".format(
-        dossier.manifest["parts"], dossier.coverage,
+        dossier.manifest["parts"], dossier.manifest["coverage_text"],
         len(dossier.manifest["entries"]), dossier.manifest["total_tokens"]))
     for path in written:
         print("  wrote {0}".format(path))

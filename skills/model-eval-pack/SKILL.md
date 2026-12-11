@@ -12,7 +12,7 @@ grades another — so two runs on two dates are comparable.
 
 ```bash
 python3 scripts/run_eval.py   # from this skill's directory \
-  --model gemini-4-argon-high --model gemini-4-argon-low --repeat 3 --out <dir>
+  --model gemini-4-hydrogen-high --model gemini-4-hydrogen-low --repeat 3 --out <dir>
 ```
 
 - `--model` takes `<slug>` or `agy:<slug>` (agy), `codex:<role>` or `claude:<role>` (a seat role
@@ -82,7 +82,7 @@ let it read the file") and are left out of the score.
 ## Comparing with the seat holder
 
 ```bash
-python3 scripts/run_eval.py --model gemini-4-argon-high --model claude:consultant_main \
+python3 scripts/run_eval.py --model gemini-4-hydrogen-high --model claude:consultant_main \
   --category deliberation --repeat 3 --out <dir>
 # add codex Sol:  --model codex:consultant_main --max-codex-calls 27
 ```

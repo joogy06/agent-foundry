@@ -209,7 +209,8 @@ If no budget: record measurement as initial baseline.
 
 | Context | Review Method |
 |---------|--------------|
-| Forge team task | Challenger/QA agent reviews (built into forge) |
+| Task inside a forge or bob cycle | The cycle's final code review (D21) is the review; no per-task review |
+| Team task outside a cycle | Challenger/QA agent reviews (see the loop under Integration below) |
 | Solo task (no team) | Present summary to user with: what changed, test results, security checklist |
 | Production deployment | User approval required before deploy |
 
@@ -243,22 +244,22 @@ Work is DONE when:
 | TEST | Test command + output shown |
 | SECURE | Security checklist completed (checked or N/A) |
 | DOCUMENT | Docs updated or commit message covers it |
-| REVIEW | Challenger reviewed or user informed |
+| REVIEW | Inside a forge/bob cycle: the final review (D21); otherwise challenger reviewed or user informed |
 
 ## Integration with Forge
 
-When forge is running a team, this lifecycle applies to **every specialist task**:
+When forge or bob is running a team, this lifecycle applies to **every specialist task**:
 
 1. Manager assigns task → specialist plans approach
 2. Specialist implements → follows domain skills
 3. Specialist tests → shows output
 4. Specialist runs security checklist → completes applicable items
 5. Specialist documents → updates relevant docs
-6. Challenger reviews → checks all gates, and reviews the work against the brief's **Done when**
-7. Only THEN is the task marked complete
+6. The task is complete when its tests ran and the output is in the report. **Inside a forge or bob cycle there is no per-task review:** the cycle's final code review (D21) reads the whole diff against the design's **Done when**, and that is the REVIEW phase for every task in it.
+7. **Outside a cycle** (team-manager used on its own), a challenger reviews before the task is marked complete → checks all gates, and reviews the work against the brief's **Done when**
 
 <!-- contract:loop id=development-lifecycle.review bound=2 on_exhaust=user -->
-**The review loop is bounded (#313).** The challenger reviews against Done when; at most **2 fix rounds**, each followed by a re-review of the fix, then the user decides — never a third automatic round. Findings outside Done when are filed as tasks, except verified critical or major findings, which follow forge D21 (fixed even outside Done when). Exhausting the bound is a stop, never a pass. Inside a forge cycle this loop is nested in the D21 round and does not multiply its bound.
+**The review loop is bounded (#313).** Outside a cycle, the challenger reviews against Done when; at most **2 fix rounds**, each followed by a re-review of the fix, then the user decides — never a third automatic round. Findings outside Done when are filed as tasks, except verified critical or major findings, which follow forge D21 (fixed even outside Done when). Exhausting the bound is a stop, never a pass. Inside a forge or bob cycle the same bound applies to the final review's D21 round.
 
 Forge's existing quality gates map directly:
 - Code Review = Phase 6 (REVIEW)

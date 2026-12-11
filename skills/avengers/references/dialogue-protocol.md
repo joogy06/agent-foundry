@@ -158,7 +158,7 @@ non-adversarial seat, off the fallback path, and the healthy arbiter stays Claud
 excluded. A session that has already lost a provider — codex unavailable at plan build, a codex
 seat substituted (an admission refusal included), or codex excluded after the arbiter pin found
 no eligible model — keeps agy as the **last-resort arbiter** rather than failing closed: on any
-codex refusal `coding-ratification` resolves `agy gemini-4-argon-high, path fallback` (path clean
+codex refusal `coding-ratification` resolves `agy gemini-4-hydrogen-high, path fallback` (path clean
 before #368 seated agy there). (Barring
 agy unconditionally made 32 substitution paths fail closed, `coding-ratification` among them.)
 A declared arbiter is not selection and does not consult the bar; no shipped profile declares agy.

@@ -6,6 +6,7 @@
     "mode": "full",
     "work_kind": "rendered",
     "baseline": true,
+    "incumbent": false,
     "reads": 2,
     "attached": [
       "copy"

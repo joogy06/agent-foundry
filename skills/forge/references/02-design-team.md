@@ -1,22 +1,22 @@
 # Forge reference — design team
 
-Checklist step 6 — previous: step 5b, the hard rules checkpoint; next: step 7, present design.
+Checklist step 6 — previous: step 5, the skill gap check; next: step 7, present design.
 When this file is read, return to the SKILL.md checklist.
 
-Step 6 needs this file together with `references/03-codex-seats.md` and `references/04-agy-and-converge.md`: "all agents below" in this file includes the Codex seats and the agy analyst, which those two files hold. "Present Design" is in `references/06-present-and-doc.md` and "Spec Review" in `references/08-spec-review.md`. The orchestration-tier choice (Step 4b) is in SKILL.md.
+Step 6 needs this file together with `references/03-codex-seats.md` and `references/04-agy-and-converge.md`, which hold the Codex seats and the agy call. "Present Design" is in `references/06-present-and-doc.md` and "Spec Review" in `references/08-spec-review.md`. The orchestration-tier choice (Step 4b) is in SKILL.md.
 
 ## Contents
 
-- Step 6A fast path — the `design-tournament` workflow
+- Step 6A fast path — the `design-tournament` workflow (Complex only)
 - Step 6B: Design exploration team — the avengers recursion guard
 - Step 2: Approach Exploration
-  - Design Exploration Team Structure
-  - Three Phases (diverge, challenge, converge)
+  - Who explores, by size
+  - Diverge, challenge, converge
   - Spawning Design Exploration Agents: model selection per spawn, then the approach, UX and Claude-challenger briefs
 
-## Step 6A fast path — `design-tournament` workflow (optional, main-loop only)
+## Step 6A fast path — `design-tournament` workflow (optional, main-loop only, Complex only)
 
-When the orchestration tier (Step 4b) selected the fast path: invoke
+A Medium round does not use it: its approaches are the lead's own, so there is nothing to fan out. When the orchestration tier (Step 4b) selected the fast path: invoke
 `Workflow({name: "design-tournament", args: {...}})` with `run_started_at`,
 `run_label`, `brief_path`+`brief_sha256`, `shared_context_path`+`shared_context_sha256`,
 `approaches[]`, `consultants[]`, `consultant_cmds{}`, `ui_facing`, `budget_tokens`,
@@ -37,42 +37,33 @@ Step 6B (byte-identical, portable).
 
 ### Step 2: Approach Exploration
 
-**Simple tasks**: Lead proposes 2-3 approaches directly. Skip to "Present Design."
+**Simple tasks**: the lead proposes 2-3 approaches directly. Skip to "Present Design."
 
-**Medium/Complex tasks**: Spawn a design exploration team.
+#### Who explores, by size
 
-#### Design Exploration Team Structure
+The goal of the round is a design the user can approve, with what would stop it meeting Done when found before it is built. Independent signal comes from a different provider (Codex, agy) or a fresh context; a second Claude context on the same design adds little, because the lead, its agents and its challenger share one model family.
 
-| Role | Count | Responsibility |
-|------|-------|----------------|
-| **Lead** | 1 | Coordinates, asks user questions, synthesises design |
-| **Approach Agents** | 2-5 | Each deeply explores ONE approach with trade-offs |
-| **UX/Usability Agent** | 1 (always for UI-facing work) | Evaluates every approach from end-user perspective |
-| **Claude Challenger** | 1 (always) | Questions every proposal, finds flaws, plays devil's advocate |
-| **Codex Challenger** | 1 (always; a fresh Claude main-tier agent serves it when codex cannot) | Independent challenger on the codex std tier (`consultant_main` via `seat_model`; the astra reserve keeps codex TOP for escalation and complex review) — different model catches different flaws |
-| **Antigravity (agy) Analyst** | 1 (MEDIUM+, if available) | Independent analysis via a direct `AGY_MODEL="$(python3 ~/.claude/skills/_meta/seat_model.py argv --role consultant_main --provider agy)" && (d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan $AGY_MODEL -p "..." < /dev/null)` Bash call — third model for additional coverage (read-only, #157; `< /dev/null` mandatory or agy hangs, #135) |
-| **Codex Second Opinion** | 1 (always for creative/design; a fresh Claude main-tier agent serves it when codex cannot) | Parallel exploration via Codex for independent perspective — the round's one repo-exploring `consult` |
+| Role | Medium | Complex | Why |
+|------|--------|---------|-----|
+| **Lead** | explores 2-3 approaches itself, in its own context, each written as: how it works, pros/cons, effort, risks | coordinates, asks the user, synthesises | the lead holds the full context already |
+| **Approach agents** | none | 2-5, one approach each | a large exploration would bloat one context |
+| **Claude challenger** | only as the stand-in when codex cannot serve the challenger seat (D6, `references/03-codex-seats.md`) | 1 | same family as the lead; on Complex it has caught gaps every other workstream missed |
+| **Codex challenger** | 1 | 1 | the round's cross-provider check |
+| **Codex approach explorer** | none | 1, the round's one repo-exploring `consult` | an independent second exploration where the design space is wide |
+| **agy** | one call | one call | a third provider (`references/04-agy-and-converge.md`) |
+| **UX agent** | 1 for UI-facing work | 1 for UI-facing work | the end-user view, which neither challenger takes |
 
-#### Three Phases
+#### Diverge, challenge, converge
 
-**Diverge** — Each approach agent explores independently:
-- Give each agent a distinct approach/angle
-- Include full project context in spawn prompt (teammates don't inherit conversation)
-- Each produces: approach description, pros/cons, effort estimate, risks
+**Diverge** — Medium: the lead writes the approaches. Complex: each approach agent explores one approach, with full project context in its prompt (spawned agents do not inherit the conversation).
 
-**Challenge** — Challenger reviews all proposals:
-- Share all findings with the challenger
-- Challenger finds flaws, gaps, missing edge cases
-- Challenger ranks approaches with reasoning
+**Challenge** — the challengers get every approach inline and find what would stop each one meeting Done when, then rank them. The Codex challenger and agy run in parallel; on Complex the Claude challenger and the explorer run alongside them.
 
-**Converge** — Lead synthesises:
-- Collect all findings and challenges
-- Identify consensus, disagreements, open questions
-- Synthesise into a single recommended design
+**Converge** — the lead collects the findings, verifies the external ones (Stage 1.5), separates agreement from disagreement, and synthesises one recommended design (`references/04-agy-and-converge.md`).
 
 #### Spawning Design Exploration Agents
 
-**All agents below should be spawned in parallel where possible.**
+Spawn the agents a round uses in parallel; they do not depend on each other.
 
 **Model selection per spawn — two sources, chosen by role.** Pass the result as the
 `model=` kwarg of each `Agent(...)` spawn. The interactive session model is never touched.
@@ -123,7 +114,10 @@ Stop when: the four items are answered, or you are blocked (state the blocker).
 Brief block: skills/_meta/spawn-brief.md
 Produce: 1. How it works  2. Pros/cons  3. Effort estimate  4. Risks
 
-Version awareness (REQUIRED for every library / framework / service you propose):
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s, counted from when you start; finish early if done.
+Version awareness, for every library / framework / service you propose (a version mismatch is the
+commonest way a sound design fails to build):
 - Name the exact version you are designing against (e.g. 'pandas 2.2', not 'pandas')
 - If shared_context.dependency_health flags the lib as stale (gap_kind in
   {major_behind, deprecated}), READ its api_delta block before choosing.
@@ -134,7 +128,7 @@ Version awareness (REQUIRED for every library / framework / service you propose)
   the approach. A version mismatch between your design and the installed
   version is a HIGH risk — surface it explicitly.
 
-Security CVE awareness (REQUIRED, parallel to version awareness):
+Security CVE awareness, when shared_context.dependency_health or shared_context.security_model exists:
 - If shared_context.dependency_health flags a CVE in any lib you propose
   (look for `cves` / `vulnerabilities` / `advisories` keys in the dep-currency
   finding), state explicitly: (a) the CVE id, (b) whether you're proposing an
@@ -145,16 +139,16 @@ Security CVE awareness (REQUIRED, parallel to version awareness):
 - If shared_context.security_model exists (set by Step 1 security branch),
   treat its attacker_model / sensitive_inputs / egress_destinations as
   constraints. A design that ignores them is structurally wrong, not just
-  insecure. Examples: trust_boundary='public API' means your approach MUST
+  insecure. Examples: trust_boundary='public API' means your approach has to
   include input validation at the boundary; sensitive_inputs containing
-  tokens/secrets means your approach MUST address storage hardening.
+  tokens/secrets means your approach has to address storage hardening.
 - For agentic components (LLM consuming untrusted text + having tools):
   reference Dual LLM architecture (Quarantined LLM processes untrusted data
   without tool access, Privileged LLM uses only symbolic vars) as the
   default-safe pattern. Deviations need explicit justification."
 
 # UX Agent (for UI-facing work)
-# subagent_type MUST be one that exists on this host. Verify against the available
+# subagent_type has to be one that exists on this host. Verify against the available
 # agent-type list before spawning — a nonexistent type does NOT fail loudly, it
 # silently degrades, and the specialist runs without its intended role. (S073: this
 # line named `multi-platform-apps:ui-ux-designer`, which was never installed —
@@ -168,6 +162,8 @@ Non-goals: [OUT OF SCOPE]; no code or file changes.
 Open questions: none may be returned — decide, note the assumption, proceed.
 Done when: every approach is evaluated through the lenses below and ranked, against [SUCCESS CRITERIA / DW-n].
 Stop when: the ranking is written, or you are blocked (state the blocker).
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s, counted from when you start; finish early if done.
 Brief block: skills/_meta/spawn-brief.md
 Invoke the `ux-reviewer` skill first (and `audience-experience-design` when the task
 is design-before-build rather than review-after-build).
@@ -175,7 +171,7 @@ Evaluate every approach through: user journey, visual hierarchy,
 cognitive load, mobile ergonomics, trust/emotion, accessibility.
 Rank approaches by real-world usability."
 
-# Claude Challenger Agent — m from `seat_model.py model --role consultant_main --provider claude`
+# Claude Challenger Agent (Complex) — m from `seat_model.py model --role consultant_main --provider claude`
 # <!-- spawn-brief.v1 id=forge.challenger-claude -->
 Agent(subagent_type="general-purpose", model=m):
 "You are the devil's advocate for [TASK].
@@ -185,5 +181,7 @@ Non-goals: [OUT OF SCOPE]; no code or file changes; no new requirements beyond D
 Open questions: none may be returned — decide, note the assumption, proceed.
 Done when: each proposal has at most 5 ranked non-critical findings (zero is valid), critical/major findings in the overflow list, and a ranking against [SUCCESS CRITERIA / DW-n].
 Stop when: every proposal is reviewed, or the budget stops the search (then report incomplete coverage), or you are blocked.
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s, counted from when you start; finish early if done.
 Brief block: skills/_meta/spawn-brief.md"
 ```

@@ -109,7 +109,8 @@ def test_route_refuses_a_one_off(ledger):
 
 
 def test_route_accepts_a_classified_lesson(ledger):
-    run(ledger, "add", "no portability knowledge", "--classify", "capability_gap")
+    run(ledger, "add", "no portability knowledge", "--classify", "capability_gap",
+        "--evidence", "3 sessions")
     assert run(ledger, "route", "L001", "writing-portable-python") == 0
     assert records(ledger)[0]["target"] == "writing-portable-python"
 
@@ -135,6 +136,125 @@ def test_unknown_id_is_an_input_error_not_a_crash(ledger):
 
 
 # --------------------------------------------------------------------------
+# Evidence grade — one noisy observation is a hypothesis, not a rule
+# --------------------------------------------------------------------------
+
+def test_add_records_cue_evidence_and_confidence(ledger):
+    assert run(ledger, "add", "x", "--cue", "a CLI waits on stdin",
+               "--evidence", "3 runs over 2 sessions", "--confidence", "medium") == 0
+    r = records(ledger)[0]
+    assert r["cue"] == "a CLI waits on stdin"
+    assert r["evidence"] == "3 runs over 2 sessions"
+    assert r["confidence"] == "medium"
+
+
+def test_add_rejects_an_unknown_confidence(ledger):
+    with pytest.raises(SystemExit):
+        run(ledger, "add", "x", "--confidence", "certain")
+
+
+def test_grade_sets_the_fields_later(ledger):
+    run(ledger, "add", "x", "--classify", "capability_gap")
+    assert run(ledger, "grade", "L001", "--cue", "c", "--evidence", "e",
+               "--confidence", "low") == 0
+    r = records(ledger)[0]
+    assert (r["cue"], r["evidence"], r["confidence"]) == ("c", "e", "low")
+
+
+def test_grade_keeps_fields_it_was_not_given(ledger):
+    run(ledger, "add", "x", "--evidence", "2 runs", "--confidence", "high")
+    run(ledger, "grade", "L001", "--cue", "c")
+    r = records(ledger)[0]
+    assert (r["cue"], r["evidence"], r["confidence"]) == ("c", "2 runs", "high")
+
+
+def test_grade_with_nothing_to_set_is_an_input_error(ledger):
+    run(ledger, "add", "x")
+    assert run(ledger, "grade", "L001") == 3
+
+
+def test_grade_unknown_id_is_an_input_error(ledger):
+    assert run(ledger, "grade", "L404", "--evidence", "e") == 3
+
+
+def test_route_refuses_a_lesson_with_no_evidence(ledger, capsys):
+    run(ledger, "add", "x", "--classify", "capability_gap")
+    assert run(ledger, "route", "L001", "some-skill") == 3
+    err = capsys.readouterr().err
+    assert "a lesson without evidence is a guess" in err
+    assert records(ledger)[0]["status"] == "classified"
+    run(ledger, "grade", "L001", "--evidence", "4 sessions")
+    assert run(ledger, "route", "L001", "some-skill") == 0
+
+
+def test_route_refuses_whitespace_evidence(ledger):
+    run(ledger, "add", "x", "--classify", "execution_failure", "--evidence", "   ")
+    assert run(ledger, "route", "L001", "a-lint") == 3
+
+
+def test_one_off_still_routes_nowhere_even_with_evidence(ledger):
+    run(ledger, "add", "x", "--classify", "one_off", "--evidence", "1 run")
+    assert run(ledger, "route", "L001", "some-skill") == 3
+
+
+def test_list_and_report_show_confidence(ledger, capsys):
+    run(ledger, "add", "graded", "--classify", "capability_gap",
+        "--evidence", "2 runs", "--confidence", "low")
+    run(ledger, "add", "untriaged", "--confidence", "high")
+    capsys.readouterr()
+    run(ledger, "list")
+    out = capsys.readouterr().out
+    assert "low" in out and "high" in out
+    run(ledger, "report")
+    out = capsys.readouterr().out
+    assert "conf low" in out and "conf high" in out
+
+
+def test_show_prints_cue_evidence_and_confidence_and_writes_nothing(ledger, capsys):
+    run(ledger, "add", "graded", "--cue", "a capture that loads from the network",
+        "--evidence", "3 runs, 2 sessions", "--confidence", "medium")
+    before = ledger.read_bytes()
+    capsys.readouterr()
+    assert run(ledger, "show", "L001") == 0
+    out = capsys.readouterr().out
+    assert "L001" in out and "graded" in out
+    assert "cue: a capture that loads from the network" in out
+    assert "evidence: 3 runs, 2 sessions" in out
+    assert "confidence: medium" in out
+    assert ledger.read_bytes() == before
+    assert run(ledger, "show", "L404") == 3
+
+
+def test_show_an_old_row_reads_as_ungraded(ledger, capsys):
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(json.dumps({"id": "L001", "title": "old", "status": "open"}) + "\n", encoding="utf-8")
+    assert run(ledger, "show", "L001") == 0
+    out = capsys.readouterr().out
+    assert "cue: (none)" in out and "evidence: (none)" in out and "confidence: -" in out
+
+
+def test_old_rows_without_the_fields_stay_readable(ledger, capsys):
+    """Rows written before the evidence grade existed: no cue/evidence/confidence keys."""
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    old = {"id": "L001", "recorded_at": "2026-01-01T00:00:00Z", "session": "S076",
+           "title": "old lesson", "what_happened": "", "found_by": "user",
+           "classification": "capability_gap", "destination": "skill", "target": None,
+           "status": "classified", "rationale": ""}
+    ledger.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    assert run(ledger, "list") == 0
+    assert run(ledger, "report") == 2
+    out = capsys.readouterr().out
+    assert "old lesson" in out and "conf -" in out
+    # an old row cannot route until it is graded
+    assert run(ledger, "route", "L001", "s") == 3
+    assert run(ledger, "grade", "L001", "--evidence", "S076 only",
+               "--confidence", "low") == 0
+    assert run(ledger, "route", "L001", "s") == 0
+    assert run(ledger, "add", "new one") == 0
+    assert [r["id"] for r in records(ledger)] == ["L001", "L002"]
+
+
+# --------------------------------------------------------------------------
 # Reporting — follow-through has to be visible or it does not happen
 # --------------------------------------------------------------------------
 
@@ -144,7 +264,7 @@ def test_report_is_nonzero_while_work_is_outstanding(ledger):
 
 
 def test_report_is_zero_once_everything_is_applied(ledger):
-    run(ledger, "add", "done item", "--classify", "capability_gap")
+    run(ledger, "add", "done item", "--classify", "capability_gap", "--evidence", "2 runs")
     run(ledger, "route", "L001", "writing-portable-python")
     run(ledger, "close", "L001", "--rationale", "rule added")
     assert run(ledger, "report") == 0

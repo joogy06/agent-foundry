@@ -132,9 +132,9 @@ with the model its label names:
   Retry once on capacity.
 - agy: `(d="$(mktemp -d)" && cd "$d" && timeout <T> agy --sandbox --mode plan --model <slug> [flags-before -p] -p "…" < /dev/null)`
   — `--model <slug>` via `seat_model.py` (member seats by `seat_weight`: `main` →
-  `consultant_main` = TOP-argon `-high`, otherwise `consultant_support` = TOP-argon
-  `-medium`; the arbiter → `arbiter` = TOP-argon `-high`; the agy family rule —
-  `model_roster.AGY_FAMILY`, rev 6 argon — enforced in code);
+  `consultant_main` = TOP-hydrogen `-high`, otherwise `consultant_support` = TOP-hydrogen
+  `-medium`; the arbiter → `arbiter` = TOP-hydrogen `-high`; the agy family rule —
+  `model_roster.AGY_FAMILY`, rev 9 hydrogen — enforced in code);
   `<T>` from the seat_model role row (600); advisory-only preamble; NO `--add-dir` in v1. The
   stack carries `--mode plan` (no native writes) and starts in an empty temp directory, so no repo
   is in the seat's workspace: its whole brief goes inline (#366, measured on agy 1.4.12).
@@ -262,7 +262,7 @@ brackets).
   is explicit rather than incidental. It applies only while no provider is excluded: a session that has
   already lost a provider (codex unavailable, a codex seat substituted or refused, or codex excluded for
   lack of an eligible arbiter model) keeps agy as the last-resort arbiter instead of failing closed —
-  `coding-ratification` on a codex refusal resolves agy `gemini-4-argon-high` on the fallback path
+  `coding-ratification` on a codex refusal resolves agy `gemini-4-hydrogen-high` on the fallback path
   (agy holds a seat there since #368; it was the clean path while D25 left agy seatless). A
   declared arbiter is not selection and does not consult the bar (no shipped profile declares agy).
   **Since #368 every profile is a three-provider deliberation (Claude + codex + agy) and every

@@ -5,7 +5,7 @@
 | Trigger | Type | Action |
 |---|---|---|
 | Session start | Light | Read drift-symptoms.md briefly to prime detection |
-| Every 50 tool calls | Standard | Re-read hard-rules-checklist.md, run symptom scan |
+| Every 50 tool calls | Standard | Re-read `~/.claude/CLAUDE.md`, run symptom scan |
 | Before spawning a sub-agent | Standard | Verify task brief, externalize state, anchor sub-agent |
 | Before claiming task complete | Heavy | Full metacognitive audit (see below) |
 | When drift symptom detected | Standard | Re-anchor immediately |
@@ -16,12 +16,12 @@
 
 ```
 [CHECKPOINT] Task: <one-sentence summary of current task>. Next: <next action>.
-Active constraints: <2-3 most relevant from hard-rules-checklist.md>.
+Active constraints: <2-3 most relevant from `~/.claude/CLAUDE.md`>.
 ```
 
 ## Standard checkpoint (~200 tokens)
 
-1. Re-read `~/.claude/skills/_meta/hard-rules-checklist.md` (the section relevant
+1. Re-read `~/.claude/CLAUDE.md` (the section relevant
    to your current phase)
 2. Re-read the original user message OR the task brief OR the design doc
 3. Scan recent 5 messages for drift symptoms (see `drift-symptoms.md`)

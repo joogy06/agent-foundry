@@ -247,8 +247,8 @@ def test_main_skips_inapplicable_cases_with_no_row(tmp_path, monkeypatch):
 # --- model specs, seat resolution and the codex call cap --------------------------
 
 def test_split_model_prefixes_and_bare_default():
-    assert r.split_model("gemini-4-argon-high", "agy") == ("agy", "gemini-4-argon-high")
-    assert r.split_model("agy:gemini-4-argon-high", "codex") == ("agy", "gemini-4-argon-high")
+    assert r.split_model("gemini-4-hydrogen-high", "agy") == ("agy", "gemini-4-hydrogen-high")
+    assert r.split_model("agy:gemini-4-hydrogen-high", "codex") == ("agy", "gemini-4-hydrogen-high")
     assert r.split_model("codex:consultant_main", "agy") == ("codex", "consultant_main")
     assert r.split_model("claude:consultant_main", "agy") == ("claude", "consultant_main")
 

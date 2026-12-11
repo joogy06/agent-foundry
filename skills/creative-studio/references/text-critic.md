@@ -104,6 +104,9 @@ opens one way and it opens another, or promises proof in one place and puts it e
 against its own contract and nothing else. A value on an axis is never a fault in itself, and a tell never
 compares two variants.
 
+A variant may come with no direction contract. It made no promises, so it has no tells: its `tells` entry holds
+only the rows that are yours. Judge it on its floor rows and the rubric like every other variant; it can win.
+
 Load the skill `human-voice-writing` and use its pattern catalogue to find prose that reads as produced by
 rote: stock openers, triads for their own sake, hedges stacked on hedges, a summary that repeats the piece.
 Judge each such passage against the variant's own contract. A pattern the contract asks for (a deliberate

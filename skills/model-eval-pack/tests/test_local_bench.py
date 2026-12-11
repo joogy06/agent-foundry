@@ -67,6 +67,13 @@ def test_lcb_stdin_and_functional_grading():
     assert "starter code" in lcb_suite.prompt(fn) and "stdin" in lcb_suite.prompt(stdin)
 
 
+def test_lcb_prelude_keeps_builtin_three_argument_pow():
+    # the prelude's `from math import *` used to shadow pow with math.pow, crashing correct modular code
+    row = _row("p1", cases=[{"input": "3 200\n", "output": "%d\n" % pow(3, 200, 998244353), "testtype": "stdin"}])
+    code = "a, b = map(int, input().split())\nprint(pow(a, b, 998244353))\n"
+    assert lcb_suite.grade(row, code)[:2] == (1, 1)
+
+
 def test_lcb_refuses_pickled_objects():
     evil = base64.b64encode(zlib.compress(pickle.dumps(print))).decode()
     try:
@@ -83,3 +90,94 @@ def test_lcb_selection_is_stable_and_date_filtered():
     assert a == lcb_suite.select(rows, "2025-01-01", 4, "seed") and len(a) == 12
     assert not {"q0", "q1", "q2"} & set(a)
     assert a != lcb_suite.select(rows, "2025-01-01", 4, "other-seed")
+
+
+def test_lcb_windows_path_matches_linux_grades(monkeypatch):
+    # PORTABLE is the Windows path (watchdog-thread timeout, no rlimits, no preexec_fn); forced on here
+    fn = _row("w1", starter="class Solution:\n    def f(self, a: int) -> int:\n", func="f",
+              cases=[{"input": "1", "output": "2", "testtype": "functional"},
+                     {"input": "5", "output": "6", "testtype": "functional"}])
+    ok = "class Solution:\n    def f(self, a):\n        return a + 1\n"
+    hang = "class Solution:\n    def f(self, a):\n        while a == 5:\n            pass\n        return a + 1\n"
+    stdin = _row("w2", cases=[{"input": "2\n", "output": "4\n", "testtype": "stdin"}])
+    linux = [lcb_suite.grade(fn, ok), lcb_suite.grade(fn, hang, per_case=1.0), lcb_suite.grade(stdin, "print(int(input())*2)")]
+    monkeypatch.setattr(lcb_suite, "PORTABLE", True)
+    windows = [lcb_suite.grade(fn, ok), lcb_suite.grade(fn, hang, per_case=1.0), lcb_suite.grade(stdin, "print(int(input())*2)")]
+    assert windows == linux
+    assert linux[1] == (1, 2, "case 2: TimeoutError('case timeout')")
+
+
+def test_lcb_grades_non_ascii_output():
+    row = _row("u1", cases=[{"input": "x\n", "output": "éè✓\n", "testtype": "stdin"}])
+    assert lcb_suite.grade(row, "input()\nprint('\\u00e9\\u00e8\\u2713')\n")[:2] == (1, 1)
+
+
+def test_meminfo_reports_total_and_available():
+    m = local_bench.meminfo_kib()
+    assert m["MemTotal"] > 0 and 0 < m["MemAvailable"] <= m["MemTotal"]
+
+
+def test_sampling_override_and_lcb_subset_flags():
+    import argparse
+    a = argparse.Namespace(presence_penalty=None, lcb_ids=[], notes="n")
+    assert local_bench.request_extra(a) == {}            # nothing sent: the server's defaults apply
+    assert local_bench.run_notes(a) == "n"
+    a = argparse.Namespace(presence_penalty=1.5, lcb_ids=["abc1", "abc2"], notes="")
+    assert local_bench.request_extra(a) == {"presence_penalty": 1.5}
+    assert local_bench.run_notes(a) == "LCB subset of 2; presence_penalty 1.5"
+    a = argparse.Namespace(presence_penalty=None, reasoning_effort="xhigh", lcb_ids=[], notes="n")
+    assert local_bench.request_extra(a) == {"reasoning_effort": "xhigh"}
+    assert local_bench.run_notes(a) == "n; reasoning_effort xhigh"
+
+
+def test_system_request_json_and_recheck_flags(tmp_path):
+    f = tmp_path / "sys.txt"
+    f.write_text("Think hard.", encoding="utf-8")
+    import argparse
+    a = argparse.Namespace(
+        notes="", lcb_ids=[], presence_penalty=None, reasoning_effort="high",
+        system=local_bench.text_arg("@" + str(f)),
+        request_json=local_bench.json_object('{"logit_bias": {"248069": -100}, "reasoning_effort": "xhigh"}'),
+        recheck_below=2000)
+    # --request-json goes last and wins over --reasoning-effort
+    assert local_bench.request_extra(a) == {"reasoning_effort": "xhigh", "logit_bias": {"248069": -100}}
+    assert local_bench.start_messages(a, "task") == [{"role": "system", "content": "Think hard."},
+                                                      {"role": "user", "content": "task"}]
+    notes = local_bench.run_notes(a)
+    assert "system prompt" in notes and "recheck below 2000 chars" in notes and "logit_bias" in notes
+    short = {"reasoning": "x" * 10, "content": "a", "completion_tokens": 5, "wall_s": 1.0, "ttft_s": 0.2}
+    long_ = {"reasoning": "y" * 5000, "content": "b", "completion_tokens": 900, "wall_s": 9.0, "ttft_s": 0.3}
+    assert local_bench.needs_recheck(a, short) and not local_bench.needs_recheck(a, long_)
+    m = local_bench.merge_recheck(short, long_)
+    assert (m["content"], m["completion_tokens"], m["wall_s"], m["ttft_s"]) == ("b", 905, 10.0, 0.2)
+    assert len(m["reasoning"]) == 5010
+
+
+def test_flags_default_to_a_plain_request():
+    import argparse
+    a = argparse.Namespace(presence_penalty=None, reasoning_effort=None, system=None, request_json=None, recheck_below=0)
+    assert local_bench.request_extra(a) == {}
+    assert local_bench.start_messages(a, "t") == [{"role": "user", "content": "t"}]
+    assert not local_bench.needs_recheck(a, {"reasoning": ""})
+
+
+def test_request_json_rejects_non_objects():
+    import argparse, pytest
+    with pytest.raises(argparse.ArgumentTypeError):
+        local_bench.json_object("[1, 2]")
+
+
+def test_host_specs_engine_version_has_no_leading_separator(monkeypatch):
+    """A per-model engine found with no `strata --version`: the version is not '; ...'."""
+    engine = "/opt/strata/components/shapes/qwen4/engine/0.3.1-abc/strata-q4-lite"
+
+    def fake_sh(cmd):
+        return f"{engine} --serve --model /m/q4.gguf --kv q8" if cmd.startswith("ps ") else ""
+
+    def no_health(url, timeout=10):
+        raise OSError("down")
+
+    monkeypatch.setattr(local_bench, "sh", fake_sh)
+    monkeypatch.setattr(local_bench, "get_json", no_health)
+    spec = local_bench.host_specs("http://127.0.0.1:1/v1")
+    assert spec["engine_version"] == "qwen4 engine 0.3.1"

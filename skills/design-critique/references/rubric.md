@@ -24,6 +24,8 @@ Rules:
 - A broken promise is not a floor failure. It counts in the comparison only through the rubric: if the break
   hurts what the visitor came to do, say so there.
 - Where the contract is silent on an axis, there is no tell on that axis.
+- A variant with no direction contract has no tells at all. It is compared on the rubric like every other
+  variant, and nothing in the comparison favours a variant for having made, or not made, a promise.
 
 ## The rubric: the only comparison
 

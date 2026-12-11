@@ -83,7 +83,7 @@ def _seed_home(home: Path, *, policy: str | None = None) -> None:
     # #302 WP-1: astra, gpt-5.5 and the roster's codex tiers (the shared synthetic roster).
     crf.write_codex_roster(home, crf.codex_entries(slugs=("gpt-6-astra", "gpt-5.5")), fetched_at=_now_iso(nanos=True))
     agy = {"schema": "agy-models.v1", "fetched_at": _now_iso(), "agy_version": "1.2.2",
-           "models": ["gemini-4-argon-high", "gemini-4-argon-medium", "gemini-4-argon-low",
+           "models": ["gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
                       "gemini-3.8-flash-high", "gemini-3.8-flash-medium", "gemini-3.8-flash-low",
                       # #367: a second family, so a planted family-swap roster resolves too
                       "gemini-5-neon-high", "gemini-5-neon-medium", "gemini-5-neon-low"]}
@@ -693,7 +693,7 @@ def test_367c_a_home_roster_with_a_bad_agy_level_map_fails_the_roster_item(tree,
 
 def test_367_a_home_roster_violating_the_agy_family_rule_fails_the_roster_item(tree, fixture_home):
     meta = _install_home(tree, fixture_home)
-    plant_roster(meta, **dict(committed(), agy_family="Argon"))
+    plant_roster(meta, **dict(committed(), agy_family="Hydrogen"))
     done = run_check(tree, fixture_home, "--home")
     assert done.returncode == 1
     assert any(f.startswith("roster[home]:") and "AGY_FAMILY must match" in f for f in fails(done)), fails(done)

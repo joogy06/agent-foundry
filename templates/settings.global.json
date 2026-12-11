@@ -22,16 +22,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ~/.claude/skills/_meta/scan_hard_rules.py --hook",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
             "command": "python3 ~/.claude/skills/_meta/forge_reminder_hook.py --hook",
             "timeout": 10
           }

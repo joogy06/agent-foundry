@@ -38,7 +38,7 @@ If you notice any of these in your own behavior, you are drifting. Stop, run
    Cause: Recency bias inverted — should be using most recent info but defaulting to old.
 
 9. **Skipping verification gates** because "it's obvious".
-   Cause: Drift from hard-rules-checklist. Always run the audit.
+   Cause: Drift from the global rules. Always run the audit.
 
 10. **Treating soft suggestions as requirements** or vice versa.
     Cause: Lost track of which were strict and which were preferences.

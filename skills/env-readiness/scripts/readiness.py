@@ -40,7 +40,6 @@ PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
 # The SessionStart hooks the installer wires (matched by basename substring).
 CANONICAL_HOOKS = [
-    "scan_hard_rules.py",
     "forge_reminder_hook.py",
     "session-start.sh",            # cross-project-mail
     "freshness_nudge.py",

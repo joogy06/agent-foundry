@@ -143,7 +143,7 @@ Full test cases + scoring: `references/sycophancy-tests.md`.
 ```bash
 # Canonical pattern for Antigravity (agy) consultant
 # agy returns plain text on stdout (no env prefix — it authenticates itself). The MODEL comes from
-# the seat registry (consultant_main = newest roster-family -high, rev 6 argon; the agy family rule enforced in code), placed
+# the seat registry (consultant_main = newest roster-family -high, rev 9 hydrogen; the agy family rule enforced in code), placed
 # before -p; the && means an unresolved pin never runs agy on the account default.
 # --sandbox --mode plan from an empty cwd is MANDATORY: consultants advise only; un-sandboxed agy has
 # live write/git tools and may act on the ballot instead of voting (antigravity-cli SANDBOX RULE, #157, #366).

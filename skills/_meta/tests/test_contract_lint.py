@@ -308,6 +308,20 @@ class TheSchemas(unittest.TestCase):
         self.assertTrue(self._valid(self.er_schema, other))          # other kinds are unchanged
         self.assertTrue(self._valid(self.er_schema, dict(other, needs=None)))
 
+    def test_a_broken_environment_report_validates(self):
+        # #408: spawn-brief.md tells a spawn how to say its environment is broken.
+        env = {"status": "PARTIAL", "built": [], "files_changed": [], "verification": {},
+               "needs": {"kind": "user-decision", "payload": {"environment": "codex CLI missing"}}}
+        self.assertTrue(self._valid(self.er_schema, env))
+        self.assertIn('{"environment":', (_META / "spawn-brief.md").read_text(encoding="utf-8"))
+        # bob.md and spawn-brief.md name the same kind, and it is one the schema accepts.
+        bob = (_TREE / "agents" / "bob.md").read_text(encoding="utf-8")
+        self.assertIn("`needs.kind: user-decision` with payload `{\"environment\":", bob)
+        self.assertNotIn("needs.kind: auth-or-missing-tool", bob)
+        bad = json.loads(json.dumps(env))
+        bad["needs"]["kind"] = "auth-or-missing-tool"
+        self.assertFalse(self._valid(self.er_schema, bad))
+
 
 class StartupAndForge(unittest.TestCase):
     """DW-5 and DW-6."""
@@ -475,8 +489,9 @@ class FixRound1(unittest.TestCase):
             self.assertIn("Purpose", found[0].message, sid)
 
     def test_345_purpose_is_case_sensitive_line_anchored_and_only_on_the_two_templates(self):
-        body = FULL
+        # review-loop design s5: the d21 reviewer also carries `Runs where:` (tested below).
         for sid in ("forge.spec-reviewer", "forge.d21-reviewer"):
+            body = FULL + ("Runs where: none stated\n" if sid == "forge.d21-reviewer" else "")
             head = f"<!-- spawn-brief.v1 id={sid} -->\n```\n"
             self.assertEqual(_codes(cl.scan_text("a.md", head + body + "```\n")[0]), ["C001"], "absent")
             self.assertEqual(_codes(cl.scan_text("a.md", head + "purpose: p\n" + body + "```\n")[0]), ["C001"], "case")
@@ -504,7 +519,12 @@ class FixRound1(unittest.TestCase):
             self.assertNotEqual(pinned, "skills/forge/SKILL.md", ident)
 
     def test_m5_the_script_brief_producers_are_a_documented_gap(self):
-        text = (_META / "spawn-brief.md").read_text(encoding="utf-8")
+        # #408: the maintainer notes moved out of spawn-brief.md, which a brief author reads.
+        maint = _TREE / "docs" / "spawn-brief-maintainers.md"
+        if not maint.is_file():
+            self.skipTest("maintainer doc not shipped (installed copy)")
+        self.assertIn("docs/spawn-brief-maintainers.md", (_META / "spawn-brief.md").read_text(encoding="utf-8"))
+        text = maint.read_text(encoding="utf-8")
         for producer in ("audit_spawn.py", "verification_arbiter_spawn.py", "visual_arbiter_spawn.py",
                          "design_drift_arbiter_spawn.py"):
             self.assertIn(producer, text)
@@ -670,3 +690,116 @@ class Round3Tail(unittest.TestCase):
     def test_r3_n1_a_column_zero_paragraph_is_still_a_setext_heading(self):
         text = "## Done when\n- DW-1: a\n\nOut of scope\n---\n- DW-2: not in the section\n"
         self.assertEqual(cl.design_dws(text), {"DW-1": False})
+
+
+# --------------------------------------------------------------------------- #
+# review-loop-good-enough (docs/plans/2026-12-08-review-loop-good-enough-design.md): the review bar
+# (DW-1) and the Purpose / Runs where fields (DW-5)
+# --------------------------------------------------------------------------- #
+class ReviewBar(unittest.TestCase):
+    # ab408: bob.md's two Codex Review Gate prompts left with the gate (D21's codex seat covers it).
+    SITES = {"skills/forge/references/10-close-out.md": 1, "skills/forge/references/08-spec-review.md": 1,
+             "skills/team-manager/SKILL.md": 1}
+
+    def test_dw1_the_sites_are_the_three_reviewer_briefs(self):
+        self.assertEqual(dict(cl.REVIEW_BAR_SITES), self.SITES)
+
+    def test_dw1_each_site_holds_the_exact_bar_and_no_other_file_does(self):
+        holders = {}
+        for path in cl.iter_targets(_TREE):
+            n = path.read_text(encoding="utf-8").count(cl.REVIEW_BAR)
+            if n:
+                holders[path.relative_to(_TREE).as_posix()] = n
+        self.assertEqual(holders, self.SITES)
+        # Nothing else in skills/ copies it. Exempt: the lint's own source, and forge's .split-manifest.json,
+        # which records every changed forge line verbatim (skill_audit conservation), the bar included.
+        for path in sorted((_TREE / "skills").rglob("*")):
+            if path.is_file() and path.suffix in (".md", ".py", ".js", ".yaml") and "tests" not in path.parts:
+                rel = path.relative_to(_TREE).as_posix()
+                if path.name != "contract_lint.py" and rel not in self.SITES:
+                    has = cl.REVIEW_BAR in path.read_text(encoding="utf-8", errors="replace")
+                    self.assertFalse(has, rel)
+
+    def test_dw1_the_bar_names_no_edge_cases_as_follow_ups(self):
+        follow = cl.REVIEW_BAR.split("Everything else", 1)[1]
+        self.assertNotIn("edge", follow.lower())
+        self.assertIn("wrong result where the code runs", cl.REVIEW_BAR)
+        self.assertNotIn("\n", cl.REVIEW_BAR)
+
+    def test_dw1_a_dropped_paraphrased_or_placeholder_bar_is_c006(self):
+        bar = cl.REVIEW_BAR
+        for rel in self.SITES:
+            real = (_TREE / rel).read_text(encoding="utf-8")
+            self.assertEqual(cl.check_review_bar(rel, real), [], rel)
+            for bad in ("", "[the review bar line]", bar.replace("never blocking", "rarely blocking"),
+                        bar.replace("Bar: ", "Bar:  ")):
+                text = real.replace(bar, bad, 1)
+                self.assertEqual(_codes(cl.check_review_bar(rel, text)), ["C006"], (rel, bad[:20]))
+
+    def test_dw1_a_copy_outside_the_sites_is_c006(self):
+        self.assertEqual(_codes(cl.check_review_bar("skills/qa-reviewer/SKILL.md", cl.REVIEW_BAR)), ["C006"])
+        self.assertEqual(cl.check_review_bar("skills/qa-reviewer/SKILL.md", "the Bar in your brief"), [])
+
+    def test_dw1_lint_tree_reports_a_dropped_bar_in_a_real_site(self):
+        rel = "skills/forge/references/10-close-out.md"
+        text = (_TREE / rel).read_text(encoding="utf-8").replace(cl.REVIEW_BAR, "[the review bar line]")
+        td, root = _tree({rel: text})
+        with td:
+            f = cl.lint_tree(root, inventory=False)
+            self.assertIn(("C006", rel), [(x.code, x.path) for x in f])
+
+    def test_dw5_the_four_briefs_require_purpose_and_runs_where(self):
+        for sid in ("forge.d21-reviewer", "forge.bob", "bob-stage.stage", "team-manager.specialist"):
+            self.assertEqual(cl.EXTRA_FIELDS[sid], (cl._PURPOSE, cl._RUNS_WHERE), sid)
+        self.assertEqual(cl.EXTRA_FIELDS["forge.spec-reviewer"], (cl._PURPOSE,))
+
+    def test_dw5_checklist_and_js_forms_count_prose_does_not(self):
+        import re
+        for name, pat in (("Purpose", cl._PURPOSE[1]), ("Runs where", cl._RUNS_WHERE[1])):
+            for ok in (f"{name}: x", f"  {name}: x", f"- [ ] {name}: x", f"    `{name}: ${{v}}`,"):
+                self.assertTrue(re.search(pat, ok, re.MULTILINE), ok)
+            for bad in (f"{name}:", f"{name}:   ", f"The {name}: x", f"- {name}: x", f"{name.lower()}: x"):
+                self.assertIsNone(re.search(pat, bad, re.MULTILINE), bad)
+
+    def test_dw5_a_real_brief_without_runs_where_fails(self):
+        for sid in ("forge.d21-reviewer", "forge.bob", "bob-stage.stage", "team-manager.specialist"):
+            rel = cl.SPAWN_BRIEFS[sid]
+            text = (_TREE / rel).read_text(encoding="utf-8")
+            self.assertEqual([x for x in cl.scan_text(rel, text)[0] if x.severity == "E"], [], sid)
+            cut = "\n".join(ln for ln in text.splitlines() if "Runs where: " not in ln or "`Runs where`" in ln)
+            found = [x for x in cl.scan_text(rel, cut)[0] if x.code == "C001"]
+            self.assertTrue(found and "Runs where" in found[0].message, sid)
+
+    def test_dw3_dw5_the_reviewer_texts_carry_confirming_mode_and_deploy_compatibility(self):
+        d21 = (_TREE / "skills/forge/references/10-close-out.md").read_text(encoding="utf-8")
+        self.assertIn("Mode: [full (round 0) | confirming (round n)]", d21)
+        self.assertIn("Deploy compatibility: unchecked (no environment stated)", d21)
+        self.assertIn("--evidence-archive docs/reviews", d21)
+        self.assertIn("Nothing else starts a round", d21)
+        qa = (_TREE / "skills/qa-reviewer/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("### Deploy compatibility:", qa)
+        self.assertIn("Deploy compatibility: unchecked (no environment stated)", qa)
+        self.assertIn("blockers only", qa)
+        spec = (_TREE / "skills/forge/references/08-spec-review.md").read_text(encoding="utf-8")
+        self.assertIn("Approve unless a blocker under the Bar remains.", spec)
+        self.assertNotIn("serious gaps", spec)
+
+
+class ReviewBarFixRound1(unittest.TestCase):
+    """Fix round 1 item 1: the bar counts only INSIDE each reviewer brief's own block."""
+
+    def test_a_bar_moved_out_of_its_brief_is_c006(self):
+        for rel in cl.REVIEW_BAR_SITES:
+            text = (_TREE / rel).read_text(encoding="utf-8")
+            self.assertEqual(cl.check_review_bar(rel, text), [], rel)
+            for n in range(text.count(cl.REVIEW_BAR)):
+                parts = text.split(cl.REVIEW_BAR)
+                moved = cl.REVIEW_BAR.join(parts[:n + 1]) + "[the review bar line]" + \
+                    cl.REVIEW_BAR.join(parts[n + 1:])
+                moved += "\n\n" + cl.REVIEW_BAR + "\n"          # the exact bar, outside every brief
+                self.assertEqual(moved.count(cl.REVIEW_BAR), text.count(cl.REVIEW_BAR), rel)
+                self.assertEqual(_codes(cl.check_review_bar(rel, moved)), ["C006"], (rel, n))
+
+    def test_every_site_names_one_brief_block_per_copy(self):
+        for rel, n in cl.REVIEW_BAR_SITES.items():
+            self.assertEqual(len(cl.REVIEW_BAR_BRIEFS[rel]), n, rel)

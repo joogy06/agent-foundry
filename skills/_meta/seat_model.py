@@ -176,7 +176,7 @@ THE ROLE TABLE (timeouts: claude / codex / agy; codex column since the astra res
   consultant_support  SUPPORT @ medium CODEX_SUPPORT @ medium  TOP-<fam>-medium 600 / floor / 600
   arbiter             MAIN @ xhigh     CODEX_STD @ xhigh       TOP-<fam>-high   1200 / floor / 600
   escalation          MAIN @ xhigh     TOP @ max               -                1200 / floor / -
-<fam> is model_roster.AGY_FAMILY (roster rev 6: argon), so the agy cells read TOP-argon-high / -medium.
+<fam> is model_roster.AGY_FAMILY (roster rev 9: hydrogen), so the agy cells read TOP-hydrogen-high / -medium.
 Those are the UNSIZED levels; a sized call serves model_roster.AGY_LEVEL_BY_SIZE[size] (rev 7, see SIZE).
 The codex TOP rows are exactly model_roster.CODEX_TOP_ROLES ("code_reviewer@complex", "escalation"): the
 astra reserve. role_table_violations() checks the table against that field at import, so a reserve change
@@ -247,7 +247,7 @@ PRECEDENCE for a TOP selector
   3. harness_literal
               codex: NO roster file (absent) -> gpt-6-astra, or the consultant_support literal.
               agy: no usable cache (absent, unreadable, malformed) -> gemini-<AGY_HARNESS_VERSION>-<AGY_FAMILY>-<level>
-              (both model_roster values; rev 6: gemini-4-argon-<level>).
+              (both model_roster values; rev 9: gemini-4-hydrogen-<level>).
               This is a sanctioned path, not a failure (probe.sh is model-invoked, so the agy
               cache can be absent at first use).
   THE CODEX ROSTER HAS THREE STATES (#282 R4, plan K14; codex_model's THREE ROSTER STATES):

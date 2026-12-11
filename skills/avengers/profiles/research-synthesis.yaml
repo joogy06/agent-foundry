@@ -50,7 +50,7 @@ arbiter:
   # DECLARED arbiter (S081 revision 4, WP-D3). convene.resolve_arbiter HONOURS it because arbiter_independence
   # is separate-session: claude via the protected seat_model consultant_support row -> the Claude support tier, timeout 600, run as
   # a fresh session that never held a member seat's turns. The relaxed rule is enforced at plan build — the support tier is
-  # no seat's model here (skeptic on the main tier, architect the codex std tier, operator agy gemini-<v>-<family>-medium, today argon) — and a
+  # no seat's model here (skeptic on the main tier, architect the codex std tier, operator agy gemini-<v>-<family>-medium, today hydrogen) — and a
   # shared model fails CLOSED. Claude also holds the adversary, so the provider-exclusion rule would have
   # excluded it: context independence stands in for provider independence, and the style-recognition residual
   # stays flagged (path fallback).

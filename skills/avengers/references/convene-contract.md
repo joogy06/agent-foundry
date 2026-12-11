@@ -139,7 +139,7 @@ excluded. A session that has already lost a provider — codex unavailable at pl
 codex seat substituted (an admission refusal included), or codex excluded after the arbiter
 pin found no eligible model — keeps agy as the **last-resort arbiter** rather than failing
 closed. Measured 2026-09-23 in a fixture HOME seeded with the live roster, and re-measured at
-#368: `coding-ratification`'s arbiter is agy (today `gemini-4-argon-high`), path clean before
+#368: `coding-ratification`'s arbiter is agy (today `gemini-4-hydrogen-high`), path clean before
 #368 and path fallback since (agy holds the user-advocate seat), under
 `rate_limit_reached`, `quota_exhausted`, `cli_missing`, a `threshold` or `budget_spent`
 admission refusal, and a roster listing no eligible model for its codex skeptic. (Its healthy
@@ -231,7 +231,7 @@ The skeptic and architect cards set `main`.
   support seats alike run metered.
 - **agy**: `(d="$(mktemp -d)" && cd "$d" && timeout <T> agy --sandbox --mode plan --model <slug> -p "…" < /dev/null)` — every flag
   BEFORE `-p`, advisory-only, no `--add-dir` in v1, an empty cwd so no repo is in the workspace (#366). `consultant_main` and `arbiter`
-  resolve TOP-argon `-high`, `consultant_support` TOP-argon `-medium` (the agy family rule,
+  resolve TOP-hydrogen `-high`, `consultant_support` TOP-hydrogen `-medium` (the agy family rule,
   `model_roster.AGY_FAMILY`, is enforced in code). `<T>` from the role row (600).
 - **claude**: a host-native spawn, not a shell command. The stack is a label that names a
   REAL model: `(claude host seat · model=<alias> via seat_model <role> · effort=<e> · non-CLI spawn, timeout <T>s)`.

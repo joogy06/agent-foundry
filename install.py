@@ -8,7 +8,7 @@ tree(s) of whichever AI CLIs you actually have installed:
 
     - Claude Code CLI    (~/.claude/{skills,agents,commands}/ AND the two files
                           that ACTIVATE the ecosystem: ~/.claude/CLAUDE.md +
-                          ~/.claude/settings.json with the 6 SessionStart hooks —
+                          ~/.claude/settings.json with the 5 SessionStart hooks —
                           create-if-absent / inject-missing-hooks by default,
                           --force-global-config to replace)
     - GitHub Copilot CLI (~/.claude/skills/ is auto-discovered by Copilot CLI
@@ -2329,7 +2329,7 @@ def install_claude(
     ~/.claude/workflows/ (Claude-only — agy/Copilot/Gemini do not consume them).
 
     `skills/_meta/` carries the scripts the wired SessionStart hooks reference
-    (`scan_hard_rules.py`, `forge_reminder_hook.py`, `freshness_nudge.py`,
+    (`forge_reminder_hook.py`, `freshness_nudge.py`,
     `scope_delta_compact_nudge.py`, `memory_primer.py`, …) and the helpers many
     skills import (`gates.py`, `classify.py`, `claims.py`, …). Without it the
     wired hooks point at missing scripts on a fresh box. It is ALWAYS a real
@@ -2765,29 +2765,23 @@ def install_agy(gemini_home: Path, force: bool = False, dry_run: bool = False) -
 #
 # The SINGLE advertised installer must leave a *working* environment. Placing
 # skills/agents/commands is not enough — the ecosystem only ACTIVATES when
-# ~/.claude/CLAUDE.md (forge routing, autonomy, session-start checks) and the 6
+# ~/.claude/CLAUDE.md (forge routing, autonomy, session-start checks) and the 5
 # SessionStart hooks in ~/.claude/settings.json are present. This section wires
 # both, mirroring install_agy's create-if-absent / hash-skip / leave-on-differs
 # / .bak-on-force safety so a user's customised files are never clobbered.
 #
-# CANONICAL_SESSION_START_HOOKS is the SINGLE SOURCE OF TRUTH for the 6 hooks;
+# CANONICAL_SESSION_START_HOOKS is the SINGLE SOURCE OF TRUTH for the 5 hooks;
 # bootstrap-environment.py imports it (and merge_missing_session_start_hooks)
 # from here so the two entry points cannot drift.
 
-# The 6 canonical SessionStart hook entries the installer ensures are present.
+# The 5 canonical SessionStart hook entries the installer ensures are present.
+# (#408 trim arm: the scan_hard_rules.py hook was retired with hard-rules-checklist.md; the
+# script stays for manual use and exits quietly while the checklist is absent.)
 # A hook's IDENTITY for dedup is its inner hooks[0].command string (so a user's
 # custom `timeout` on a canonical hook is preserved, not treated as "missing"
 # and not duplicated). Injecting only MISSING hooks never removes user-added
 # hooks (mobile notifications, Stop hooks, etc.).
 CANONICAL_SESSION_START_HOOKS = [
-    {
-        "matcher": "",
-        "hooks": [{
-            "type": "command",
-            "command": "python3 ~/.claude/skills/_meta/scan_hard_rules.py --hook",
-            "timeout": 10,
-        }],
-    },
     {
         "matcher": "",
         "hooks": [{
@@ -2838,7 +2832,7 @@ CANONICAL_SESSION_START_HOOKS = [
 # Every canonical hook above is `python3 ~/…` or `bash ~/…`. On Windows all
 # three assumptions fail: `python3` is usually absent (the launcher is `py -3`),
 # `bash` may not exist at all, and `~` expansion by the hook runner cannot be
-# relied on. A Windows install would therefore wire six hooks that never run —
+# relied on. A Windows install would therefore wire five hooks that never run —
 # and hooks fail SILENTLY, so the session-start layer would be inert while
 # looking configured. That is the exact failure mode PROJECT.md keeps warning
 # about, and it is worth fixing before a machine ever sees it.
@@ -2847,7 +2841,7 @@ CANONICAL_SESSION_START_HOOKS = [
 #
 #   1. POSIX output must stay BYTE-IDENTICAL. A hook's identity for dedup is its
 #      command string, so changing it on already-deployed machines would inject
-#      duplicates of all six on the next install. Windows has no deployed base,
+#      duplicates of all five on the next install. Windows has no deployed base,
 #      so it is free to differ. A test pins the byte-identity.
 #
 #   2. Windows gets ABSOLUTE paths, resolved at install time. It sidesteps both
@@ -2887,7 +2881,7 @@ def windows_python_command(probe: bool = True) -> str:
 def canonical_session_start_hooks(os_key: str | None = None,
                                   claude_home: Path | None = None,
                                   python_cmd: str | None = None) -> list:
-    """The six canonical hooks, rendered for a target OS.
+    """The five canonical hooks, rendered for a target OS.
 
     On POSIX this returns CANONICAL_SESSION_START_HOOKS unchanged — same objects'
     content, same command strings, so dedup against existing installs is
@@ -2984,6 +2978,184 @@ def merge_missing_session_start_hooks(settings: dict, os_key: str | None = None,
         added.append(new_cmd)
         ss.append(copy.deepcopy(new_entry))  # deepcopy: never alias the module constant
     return added
+
+
+#: SessionStart hooks the installer once wrote and has since retired (#408: the hard-rules
+#: scan hook went with hard-rules-checklist.md), as the repo-relative script and the argument
+#: tail the installer wrote. `git log -p` on templates/settings.global.json, install.py and
+#: bootstrap-environment.py shows one POSIX command ever written for it,
+#: `python3 ~/.claude/skills/_meta/scan_hard_rules.py --hook`; the Windows rendering
+#: (canonical_session_start_hooks) wrote `<python> "<home>\skills\_meta\scan_hard_rules.py" --hook`
+#: with <python> one of WINDOWS_PYTHON_CANDIDATES.
+RETIRED_SESSION_START_HOOKS = (
+    ("skills/_meta/scan_hard_rules.py", " --hook"),
+)
+WINDOWS_PYTHON_CANDIDATES = ("py -3", "python", "python3")
+
+
+def _normalise_hook_command(cmd: str, claude_home: "Path | None") -> str:
+    """Trim whitespace and spell the Claude home as `~/.claude`, with forward slashes."""
+    norm = cmd.strip().replace("\\", "/")
+    homes = ["$HOME/.claude", "${HOME}/.claude"]
+    if claude_home is not None:
+        homes.append(str(claude_home).replace("\\", "/").rstrip("/"))
+    homes.append(str(DEFAULT_CLAUDE_HOME).replace("\\", "/").rstrip("/"))
+    for h in homes:
+        if h and h != "~/.claude":
+            norm = norm.replace(h + "/", "~/.claude/")
+    return norm
+
+
+def _retired_hook_forms() -> "tuple[frozenset, tuple]":
+    """(exact normalised commands the installer wrote, script paths to recognise)."""
+    exact = set()
+    for rel, tail in RETIRED_SESSION_START_HOOKS:
+        exact.add(f"python3 ~/.claude/{rel}{tail}")
+        for py in WINDOWS_PYTHON_CANDIDATES:
+            exact.add(f'{py} "~/.claude/{rel}"{tail}')
+    return frozenset(exact), tuple(rel for rel, _t in RETIRED_SESSION_START_HOOKS)
+
+
+def remove_retired_session_start_hooks(settings: dict, claude_home: "Path | None" = None,
+                                       custom_out: "list | None" = None) -> list:
+    """PURE removal core: mutate `settings` IN PLACE, dropping every SessionStart hook whose
+    command is EXACTLY one the installer wrote for a retired hook (after trimming and
+    normalising the home spelling), and return the removed command strings.
+
+    A command that merely mentions a retired script (a user's hook chaining it with
+    something else) is never touched; it is appended to `custom_out` so the caller can say
+    so. Only the retired inner hook is removed; an entry left with no hooks is dropped, so
+    no empty matcher group is left behind. A wrong-shaped settings object is left
+    untouched (nothing removed) — the merge core already refuses those."""
+    if not isinstance(settings, dict):
+        return []
+    hooks = settings.get("hooks")
+    if not isinstance(hooks, dict):
+        return []
+    ss = hooks.get("SessionStart")
+    if not isinstance(ss, list):
+        return []
+    exact, scripts = _retired_hook_forms()
+    removed = []
+    kept_entries = []
+    for entry in ss:
+        if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+            kept_entries.append(entry)
+            continue
+        kept_inner = []
+        for h in entry["hooks"]:
+            cmd = h.get("command") if isinstance(h, dict) else None
+            if isinstance(cmd, str):
+                norm = _normalise_hook_command(cmd, claude_home)
+                if norm in exact:
+                    removed.append(cmd)
+                    continue
+                if custom_out is not None and any(sc in norm for sc in scripts):
+                    custom_out.append(cmd)
+            kept_inner.append(h)
+        if len(kept_inner) == len(entry["hooks"]):
+            kept_entries.append(entry)
+        elif kept_inner:
+            entry["hooks"] = kept_inner
+            kept_entries.append(entry)
+    if removed:
+        ss[:] = kept_entries
+    return removed
+
+
+#: skills/_meta files the installer once shipped and has since retired (#408), keyed by
+#: path under skills/_meta, each with the sha256 of every version the repo ever shipped.
+#: An installed copy whose bytes match one of these, or a symlink into the repo, is the
+#: installer's own and is removed on upgrade; anything else is the user's and stays.
+RETIRED_META_FILES = {
+    "hard-rules-checklist.md": frozenset({
+        "09002831f9be606831d43f12b3600ec7d79b79758617917a3cd4cb1c2c80f298",
+        "1b7c3b20f3986fa3fa1df7e51159585eb341fc95e10b1d9e74fa8412eb355d45",
+        "34a5ab0a726305d1b1a19ed2221f9c84a79dc5d1d51c408774fec91cbda2463a",
+        "35d253738b185013ec332bdeae56828ccf9ca9b0088473f894e5bced656edeb5",
+        "38e44c4332576748f7cf150a93e79b57d747c40d1a8f649bd2236d2b9ff444c6",
+        "48f4c0363ca39592edd393b45c5ba41ea6ae7c32d2a79550b3be2e507de95f48",
+        "49ee5f52127f703f706bfa7b51062cf0bcf091522727bb721af37f1f7bcb3c40",
+        "4fedb3e6d17bc8ad126f6d73bfda1bf7d00a75fc138501f87737737f93d500c5",
+        "5e5e62fc6a7dd9c5fbae7210ea01fb6aeae3eb28de7f2ba2739a3b214fa891fd",
+        "6a54813e49aeaf28b7bafaef34a30df14fec55448fe917a8f9b2db2f67a42c6d",
+        "6c4e9c8b37526db6abc4fc6bf13e1dbdf11f809b64e833cca7e243492bb87154",
+        "6c62735bf59e08d0a93436e32c9a53a66e1653f699e013b60a684454799af898",
+        "6d2aee88d53358e866b3c6db731cbd7126d580ad0e157721250ce54eaed1ebbc",
+        "6e34c3ccedc1adce1892d8ce4d265b82fd264298cafeff39210d3527e012f488",
+        "79e53873558c2894c9c63d158b3fdc05f2afc7968397965bd36fa4d6d33e5c4f",
+        "cde621498356a11332fd2772a2b718add2e547ee724113b631a29f65f50472ff",
+        "fdc23193ff04cd9edf1b1f60096ee127669b915f7f0de963ae0075a77c7f931a",
+    }),
+}
+
+
+def remove_retired_meta_files(claude_home: Path, repo_root: Path,
+                              previous_manifest: "dict | None" = None,
+                              dry_run: bool = False) -> dict:
+    """Remove the installer's own leftover copies of retired skills/_meta files.
+
+    A copy is the installer's own when it is a symlink that resolves to the file's path in
+    `repo_root` (the repo this installer runs from), or a dangling symlink whose target lies
+    inside `repo_root` (the repo file was deleted), or a regular file whose sha256 matches a shipped version or the hash the previous manifest
+    recorded for it. A copy that matches none of these was modified by the user: it is
+    kept and reported. Returns {"removed": [paths], "kept": [paths]}. Never raises."""
+    out = {"removed": [], "kept": []}
+    meta_dest = Path(claude_home) / "skills" / "_meta"
+    recorded = {}
+    for rec in ((previous_manifest or {}).get("meta_files") or []):
+        if isinstance(rec, dict) and isinstance(rec.get("sha256"), str):
+            recorded[str(rec.get("path", ""))] = rec["sha256"]
+    for name, known in RETIRED_META_FILES.items():
+        dest = meta_dest / name
+        try:
+            if dest.is_symlink():
+                # Only a link into THIS install's source repo is the installer's: one that
+                # resolves to the file's path in the repo, or a dangling one (the repo file
+                # was deleted) whose target lies inside the repo. A link anywhere else, a
+                # dotfiles copy with the same relative path included, is the user's.
+                root = os.path.realpath(repo_root)
+                expected = os.path.realpath(os.path.join(root, "skills", "_meta", name))
+                if dest.exists():
+                    owned = os.path.realpath(dest) == expected
+                else:
+                    target = os.readlink(dest)
+                    if not os.path.isabs(target):
+                        target = os.path.join(str(dest.parent), target)
+                    target = os.path.join(os.path.realpath(os.path.dirname(target)),
+                                          os.path.basename(target))
+                    try:
+                        owned = os.path.commonpath([target, root]) == root
+                    except ValueError:
+                        owned = False
+            elif dest.is_file():
+                digest = _sha256_file(dest)
+                owned = digest is not None and (
+                    digest in known or digest == recorded.get("skills/_meta/" + name))
+            else:
+                continue
+        except OSError:
+            continue
+        if not owned:
+            out["kept"].append(str(dest))
+            continue
+        if not dry_run:
+            try:
+                dest.unlink()
+            except OSError:
+                out["kept"].append(str(dest))
+                continue
+        out["removed"].append(str(dest))
+    return out
+
+
+def _report_retired_meta_files(result: dict, dry_run: bool = False) -> None:
+    verb = "would remove" if dry_run else "- removed"
+    for path in result.get("removed", []):
+        print(f"    {verb} retired installer file {path}")
+    for path in result.get("kept", []):
+        print(f"    ⚠ kept {path}: retired (#408) but modified by you or linked outside this "
+              f"repo, so left in place; delete it yourself if you no longer need it")
 
 
 #: The permission rules the intake commands need (#350). `ask`: a person sees and approves
@@ -3248,7 +3420,7 @@ def install_settings(claude_home: Path, force_global: bool = False,
                      dry_run: bool = False,
                      canonical_prev: "dict | None" = None,
                      canonical_out: "dict | None" = None) -> bool:
-    """Wire ~/.claude/settings.json (the 6 SessionStart hooks + defaultMode).
+    """Wire ~/.claude/settings.json (the 5 SessionStart hooks + defaultMode).
 
     Behavior matrix (mirrors install_agy's safety; §3 of the design):
       - absent                         → write the full template (atomic).
@@ -3301,7 +3473,7 @@ def install_settings(claude_home: Path, force_global: bool = False,
             return True
         _atomic_write_text(target, template_text)
         _record_canonical(canonical_out, "settings.json", template_text, "create")
-        print(f"    + wrote {target} (settings.json — 6 SessionStart hooks + defaultMode)")
+        print(f"    + wrote {target} (settings.json — 5 SessionStart hooks + defaultMode)")
         return True
 
     # --- present: byte-compare against the template ---
@@ -3392,6 +3564,12 @@ def install_settings(claude_home: Path, force_global: bool = False,
         print(f"    ⚠ {target} is valid JSON but the wrong shape ({exc}) — leaving it UNTOUCHED.")
         print(f"      Fix it, or re-run with --force-global-config to replace it (a .bak is written first).")
         return False
+    # Retired installer hooks (#408) come out on upgrade; nothing else is removed.
+    custom_retired: list = []
+    removed = remove_retired_session_start_hooks(current, claude_home, custom_out=custom_retired)
+    for cmd in custom_retired:
+        print(f"    ⚠ {target}: the retired hard-rules scanner is still referenced in a custom "
+              f"SessionStart hook; it now does nothing, remove it by hand: {cmd}")
 
     # The intake (#350) and mail-scan (#351) permission rules: appended when absent, nothing
     # else in `permissions` touched. A wrong-shaped `permissions` object is left exactly as
@@ -3413,14 +3591,16 @@ def install_settings(claude_home: Path, force_global: bool = False,
     def _setting(key) -> str:
         return f"{json.dumps(key)}: {json.dumps(pending[key])}"
 
-    if not added and not pending and not added_rules:
+    if not added and not pending and not added_rules and not removed:
         # Differs in some non-hook key, but all 6 hooks already present — leave it.
-        print(f"    = {target} has all 6 SessionStart hooks already — leaving your other settings as-is")
+        print(f"    = {target} has all 5 SessionStart hooks already — leaving your other settings as-is")
         return True
 
     if dry_run:
         for cmd in added:
             print(f"    would add SessionStart hook: {cmd}")
+        for cmd in removed:
+            print(f"    would remove retired SessionStart hook: {cmd}")
         for key in pending:
             print(f"    would add setting {_setting(key)} to {target} "
                   f"(absent; an existing value is never changed)")
@@ -3433,7 +3613,7 @@ def install_settings(claude_home: Path, force_global: bool = False,
         return False
     print(f"    backup -> {backup}")
 
-    if not added and not added_rules:
+    if not added and not added_rules and not removed:
         # Only settings are missing: splice them into the user's own text so
         # every other byte of the file stays as it was. The hook merge above
         # changed nothing in this case, so `current_bytes` is still the truth.
@@ -3463,6 +3643,8 @@ def install_settings(claude_home: Path, force_global: bool = False,
               f"(other settings preserved; previous saved to {backup.name})")
     for cmd in added:
         print(f"        + {cmd}")
+    for cmd in removed:
+        print(f"    - removed retired SessionStart hook from {target}: {cmd}")
     if added_rules:
         print(f"    + added {len(added_rules)} permission rule(s) to {target} "
               f"(every other key and rule preserved; previous saved to {backup.name})")
@@ -6111,6 +6293,9 @@ def _run(args) -> int:
             install_settings(claude_home,
                              force_global=bool(args.force_global_config), dry_run=True,
                              canonical_prev=dry_canonical_prev)
+            _report_retired_meta_files(remove_retired_meta_files(
+                claude_home, REPO_ROOT, previous_manifest=read_manifest(claude_home),
+                dry_run=True), dry_run=True)
             print("  [codex mirror]")
             _report_codex_mirror(mirror_codex_skills(claude_home, claude_home.parent / ".codex",
                                                      dry_run=True), dry_run=True)
@@ -6234,6 +6419,8 @@ def _run(args) -> int:
                                          canonical_prev=canonical_prev, canonical_out=canonical_new)
         ok = install_settings(claude_home, force_global=force_global,
                               canonical_prev=canonical_prev, canonical_out=canonical_new)
+        _report_retired_meta_files(remove_retired_meta_files(
+            claude_home, REPO_ROOT, previous_manifest=previous_manifest))
         install_optional_manifests(REPO_ROOT, claude_home, archive=archive)
         if archive is not None:
             for env_file in env_files:

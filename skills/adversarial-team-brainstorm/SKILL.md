@@ -173,14 +173,15 @@ roster, so `python3 ~/.claude/skills/_meta/seat_model.py emit --json` shows what
 
 | Seat | seat_model role | Resolves to | Why |
 |---|---|---|---|
-| **MAIN seats** (the teams that carry the argument, and every adversarial/contrarian angle) | `consultant_main` | Claude main tier · codex std tier @ `xhigh` (the astra reserve, roster rev 4: codex TOP is kept for escalation and complex review) · agy newest roster-family model `-high` (rev 6: `gemini-4-argon-high`) | A weak challenger produces agreement, which is the exact failure this tournament exists to prevent |
-| **Supporting / advisory seats** (breadth angles, large-context sweeps) | `consultant_support` | Claude support tier · codex support tier @ `medium` (no `--ephemeral`, not budgeted) · agy newest roster-family model `-medium` (rev 6: `gemini-4-argon-medium`) | Coverage without spending top tier on every seat |
+| **MAIN seats** (the teams that carry the argument, and every adversarial/contrarian angle) | `consultant_main` | Claude main tier · codex std tier @ `xhigh` (the astra reserve, roster rev 4: codex TOP is kept for escalation and complex review) · agy newest roster-family model `-high` (rev 9: `gemini-4-hydrogen-high`) | A weak challenger produces agreement, which is the exact failure this tournament exists to prevent |
+| **Supporting / advisory seats** (breadth angles, large-context sweeps) | `consultant_support` | Claude support tier · codex support tier @ `medium` (no `--ephemeral`, not budgeted) · agy newest roster-family model `-medium` (rev 9: `gemini-4-hydrogen-medium`) | Coverage without spending top tier on every seat |
 
 The tiers are named, not their models: which model each Claude tier and the codex std tier are right
 now is the "Currently" column of codex-orchestration "Seat Models" (the roster, `skills/_meta/model_roster.py`).
 
 **agy is a THIRD MAIN provider here, not a fallback.** agy serves ONE Gemini family, the one the
-roster names (`model_roster.AGY_FAMILY`; rev 6: Gemini 4 Argon, which replaced flash on eval evidence),
+roster names (`model_roster.AGY_FAMILY`; rev 9: Gemini 4 Hydrogen, which replaced Argon when agy dropped it; Argon
+had replaced flash on eval evidence at rev 6),
 and `seat_model` enforces that family in code. The account default is still an older Gemini
 model of a family the roster now forbids, so an agy call without `$AGY_MODEL` silently
 seats a forbidden line.

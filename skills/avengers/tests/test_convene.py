@@ -195,10 +195,10 @@ def _live_like_codex_entries():
 
 def _live_like_agy_models():
     return [
-        "gemini-4-argon-high", "gemini-4-argon-medium", "gemini-4-argon-low",
-        "gemini-3.7-argon-high", "gemini-3.7-argon-medium", "gemini-3.7-argon-low",
-        "gemini-3.6-argon-high", "gemini-3.6-argon-medium", "gemini-3.6-argon-low",
-        # #367: the live cache still lists a retired Google family line beside argon; the agy family rule never
+        "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
+        "gemini-3.7-hydrogen-high", "gemini-3.7-hydrogen-medium", "gemini-3.7-hydrogen-low",
+        "gemini-3.6-hydrogen-high", "gemini-3.6-hydrogen-medium", "gemini-3.6-hydrogen-low",
+        # #367: the live cache still lists a retired Google family line beside hydrogen; the agy family rule never
         # selects it. #368 renamed the synthetic line ("nova") so no retired slug is quoted in avengers text.
         "gemini-3.8-nova-high", "gemini-3.8-nova-medium", "gemini-3.8-nova-low",
         "gemini-3.1-pro-high", "gemini-3.1-pro-low",
@@ -229,7 +229,7 @@ def _write_pins(home, pins=None, *, raw=None):
     if raw is not None:
         _pins_path(home).write_text(raw, encoding="utf-8")
         return
-    pins = {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"} if pins is None else pins
+    pins = {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"} if pins is None else pins
     doc = {"schema": "seat-model-pins.v1", "pins": {
         provider: {"top": top, "set_at": _iso(time.time()), "reason": "test_convene fixture"}
         for provider, top in pins.items()
@@ -239,7 +239,7 @@ def _write_pins(home, pins=None, *, raw=None):
 
 @pytest.fixture(autouse=True)
 def seat_home(tmp_path, monkeypatch):
-    """A fixture HOME shaped like the stream-3 live state: codex frozen to sol, agy to 4-argon (#367; the previous agy family before that)."""
+    """A fixture HOME shaped like the stream-3 live state: codex frozen to sol, agy to 4-hydrogen (#367; the previous agy family before that)."""
     home = tmp_path / "seat-home"
     (home / ".claude" / "state").mkdir(parents=True)
     (home / ".codex").mkdir(parents=True)
@@ -490,7 +490,7 @@ def test_guard_stacks_injected(tmp_path):
     # coding-ratification's operator is a codex sol seat now, asserted just below. The agy guard-stack
     # shape is the subject here, so it moved to a plan that still has one rather than being deleted.
     agy = raw["operator"]["guard_stack"]
-    assert agy.startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-argon-medium -p ')
+    assert agy.startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-hydrogen-medium -p ')
     assert agy.index("--sandbox") < agy.index("-p")
     assert agy.index("--model") < agy.index(" -p ")
     assert agy.endswith(" < /dev/null)")
@@ -540,7 +540,7 @@ def test_high_effort_resolves_with_the_model_scoped_note(tmp_path, seat_home):
     assert "RETIRED" not in (sk["effort_note"] or "")
     assert convene.schema_validate(plan, convene.load_schema()) == []
     # CONTROL (model scope): a freeze change does not move the Sol member at all.
-    _write_pins(seat_home, {"agy": "gemini-4-argon-high"})
+    _write_pins(seat_home, {"agy": "gemini-4-hydrogen-high"})
     plan2 = convene.build_session_plan({"profile": "fam"}, profiles_dir=pdir, roster_dir=rdir)
     sk2 = {s["seat_id"]: s for s in plan2["seats"]}["skeptic"]
     assert (sk2["effort"], sk2["model"], sk2["effort_note"]) == ("high", MEMBER, sk["effort_note"])
@@ -1166,7 +1166,7 @@ def test_role_mapping_routes_members_by_provider_and_seat_weight(tmp_path):
     plan = _build(_clean_agy_arbiter_profile(tmp_path))
     arb = plan["arbiter"]
     assert (arb["provider"], arb["path"]) == ("agy", "clean")
-    assert arb["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-argon-high -p ')
+    assert arb["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-hydrogen-high -p ')
     seats = {s["seat_id"]: s for s in plan["seats"]}
     assert f"-m {MEMBER} -c model_reasoning_effort=xhigh" in seats["skeptic"]["guard_stack"]
     assert f"-m {MEMBER} -c model_reasoning_effort=medium" in seats["builder"]["guard_stack"]
@@ -1180,7 +1180,7 @@ def test_role_mapping_routes_members_by_provider_and_seat_weight(tmp_path):
         "non-CLI spawn, timeout 600s)")
     plan2 = _build(_codex_arbiter_profile(tmp_path))
     seats2 = {s["seat_id"]: s for s in plan2["seats"]}
-    assert seats2["arch"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-argon-medium -p ')
+    assert seats2["arch"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-hydrogen-medium -p ')
     assert plan2["arbiter"]["guard_stack"].startswith(
         _watched_codex_prefix(MEMBER, "max"))   # RE-POINTED (WP-A03, D24)
 
@@ -1303,25 +1303,25 @@ def test_seat_home_fixture_is_live_not_assumed(seat_home, tmp_path):
     fixture = _clean_agy_arbiter_profile(tmp_path)
     # Roster path: slugs that exist ONLY in this fixture, freeze removed.
     _write_codex_roster(seat_home, [_entry("gpt-fixture-sentinel", 0)] + _live_like_codex_entries())
-    _write_agy_cache(seat_home, ["gemini-97.1-argon-high", "gemini-97.1-argon-medium"] + _live_like_agy_models())
+    _write_agy_cache(seat_home, ["gemini-97.1-hydrogen-high", "gemini-97.1-hydrogen-medium"] + _live_like_agy_models())
     _pins_path(seat_home).unlink()
     plan = _build(fixture)
     seats = {s["seat_id"]: s for s in plan["seats"]}
     # RE-POINTED by the astra reserve: the codex member is the Sol LITERAL, so the roster proof is that
     # it resolves from THIS roster (a roster without the Sol slug fails closed, naming this HOME's file).
     assert f"-m {MEMBER} " in seats["skeptic"]["guard_stack"]
-    assert "--model gemini-97.1-argon-high " in plan["arbiter"]["guard_stack"]
+    assert "--model gemini-97.1-hydrogen-high " in plan["arbiter"]["guard_stack"]
     _write_codex_roster(seat_home, [e for e in _live_like_codex_entries() if e["slug"] != MEMBER])
     missing = _by_id(_build(fixture))["skeptic"]                          # this roster lacks Sol -> substituted
     assert (missing["provider"], missing["substitution_reason"]) == ("claude", "no_eligible_model")
     _write_codex_roster(seat_home, [_entry("gpt-fixture-sentinel", 0)] + _live_like_codex_entries())
     assert seat_model.resolve("escalation", "codex").model == "gpt-fixture-sentinel"   # the TOP rows follow it
     # Freeze path: a fixture pins file that the live freeze does not carry.
-    _write_pins(seat_home, {"codex": "gpt-5.6-terra", "agy": "gemini-3.7-argon-high"})
+    _write_pins(seat_home, {"codex": "gpt-5.6-terra", "agy": "gemini-3.7-hydrogen-high"})
     plan = _build(fixture)
     seats = {s["seat_id"]: s for s in plan["seats"]}
     assert f"-m {MEMBER} " in seats["skeptic"]["guard_stack"]          # F8: a freeze never reaches Sol
-    assert "--model gemini-3.7-argon-high " in plan["arbiter"]["guard_stack"]
+    assert "--model gemini-3.7-hydrogen-high " in plan["arbiter"]["guard_stack"]
     assert seat_model.resolve("escalation", "codex").model == "gpt-5.6-terra"   # it reaches the TOP rows
     # The one file the resolver writes landed in the fixture HOME.
     tops = json.loads((seat_home / ".claude" / "state" / "seat-model-tops.json").read_text(encoding="utf-8"))
@@ -1372,8 +1372,8 @@ def test_seat_weight_routes_member_seats_to_real_models(tmp_path):
         "codex_support": ("support", "consultant_support", CODEX_SUP, 2400),
         "claude_main": ("main", "consultant_main", MAIN, 600),
         "claude_default": ("support", "consultant_support", SUPPORT, 600),
-        "agy_main": ("main", "consultant_main", "gemini-4-argon-high", 600),
-        "agy_support": ("support", "consultant_support", "gemini-4-argon-medium", 600),
+        "agy_main": ("main", "consultant_main", "gemini-4-hydrogen-high", 600),
+        "agy_support": ("support", "consultant_support", "gemini-4-hydrogen-medium", 600),
     }
     got = {sid: (s["seat_weight"], s["seat_model_role"], s["model"], s["timeout_s"]) for sid, s in seats.items()}
     assert got == expected
@@ -1388,8 +1388,8 @@ def test_seat_weight_routes_member_seats_to_real_models(tmp_path):
     assert f"-m {CODEX_SUP} " in seats["codex_support"]["guard_stack"]
     assert seats["claude_main"]["guard_stack"] == _claude_label(MAIN, "consultant_main", 600)
     assert seats["claude_default"]["guard_stack"] == _claude_label(SUPPORT, "consultant_support", 600)
-    assert seats["agy_main"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-argon-high -p ')
-    assert seats["agy_support"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-argon-medium -p ')
+    assert seats["agy_main"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-hydrogen-high -p ')
+    assert seats["agy_support"]["guard_stack"].startswith('(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan --model gemini-4-hydrogen-medium -p ')
     # The Claude arbiter is a real model too: the `arbiter` role -> fable, 1200.
     arb = plan["arbiter"]
     assert (arb["provider"], arb["path"], arb["seat_model_role"], arb["model"], arb["timeout_s"]) == (
@@ -1402,7 +1402,7 @@ def test_seat_weight_routes_member_seats_to_real_models(tmp_path):
                                     {"claude_default": "main", "agy_main": "support", "codex_main": "support"}))
     oseats = {s["seat_id"]: s for s in over["seats"]}
     assert (oseats["claude_default"]["seat_weight"], oseats["claude_default"]["model"]) == ("main", MAIN)
-    assert (oseats["agy_main"]["seat_weight"], oseats["agy_main"]["model"]) == ("support", "gemini-4-argon-medium")
+    assert (oseats["agy_main"]["seat_weight"], oseats["agy_main"]["model"]) == ("support", "gemini-4-hydrogen-medium")
     # RE-POINTED at AMENDMENT 3 (D25/D26): a profile entry overriding a codex seat to `support` now ROUTES
     # it — this row used to prove codex IGNORED the override, and it proves the opposite now. That override
     # is the mechanism by which one profile holds two codex model classes.
@@ -1522,7 +1522,7 @@ def test_a3_business_ideation_declares_its_opus_arbiter_at_its_derived_floor():
     # consultant_main (unsized here: -high). Every D26 seat above is unchanged.
     ua = seats["user-advocate"]
     assert (ua["provider"], ua["seat_model_role"], ua["seat_weight"], ua["model"]) == (
-        "agy", "consultant_main", "main", "gemini-4-argon-high")
+        "agy", "consultant_main", "main", "gemini-4-hydrogen-high")
     assert [s["seat_id"] for s in plan["seats"] if s["provider"] == "agy"] == ["user-advocate"]
     assert set(plan["quorum"]["provider_families"]) == {"codex", "claude", "agy"}
     # D23 declared arbiter: Opus, separate session, and its model is no seat's model
@@ -1589,7 +1589,7 @@ def test_real_roster_cards_carry_the_seat_class_and_weight_without_profile_pins(
     assert got == {
         "skeptic": ("codex", "xhigh", "challenger_floor", "main", MEMBER),
         "architect": ("claude", "default", "default", "main", MAIN),
-        "operator": ("agy", "default", "default", "support", "gemini-4-argon-medium"),
+        "operator": ("agy", "default", "default", "support", "gemini-4-hydrogen-medium"),
     }
     assert seats["skeptic"]["adversarial_role"] is True
     assert convene.schema_validate(plan, convene.load_schema()) == []
@@ -1609,7 +1609,7 @@ def test_activation_records_provisional_notes_off_the_measured_model(tmp_path, s
     assert (frozen_arb["arbiter"]["provider"], frozen_arb["arbiter"]["effort_note"]) == (
         "codex", provisional.format("ratification_arbiter", "max"))
 
-    _write_pins(seat_home, {"agy": "gemini-4-argon-high"})
+    _write_pins(seat_home, {"agy": "gemini-4-hydrogen-high"})
     active = convene.build_session_plan(contract, profiles_dir=_REAL_PROFILES, roster_dir=_REAL_ROSTER)
     skeptic = {s["seat_id"]: s for s in active["seats"]}["skeptic"]
     assert (skeptic["model"], skeptic["effort"]) == (MEMBER, "xhigh")
@@ -1826,7 +1826,7 @@ def test_stub_launch_materialised_stacks_are_pinned(tmp_path, builder):
             assert stack.startswith(_watched_codex_prefix(pin.model, effort))
         else:
             level = "high" if is_arbiter else "medium"
-            assert argv == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-argon-{level}", "-p", _SENTINEL_PROMPT]
+            assert argv == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-hydrogen-{level}", "-p", _SENTINEL_PROMPT]
             assert stack.startswith(f'(d="$(mktemp -d)" && cd "$d" && timeout {seat_model.ROLE_TABLE[role]["agy"].timeout} ')
 
 
@@ -1886,7 +1886,7 @@ def test_stub_launch_without_the_codex_freeze_serves_the_roster_top(tmp_path, se
     REMOVED from the fixture freeze (the agy pin kept, as WP-A03 leaves it). RE-POINTED by the astra
     reserve (roster rev 4): every avengers codex seat - member and arbiter - is the Sol literal, so the
     launch serves Sol with or without the codex freeze (F8), and never the roster TOP."""
-    _write_pins(seat_home, {"agy": "gemini-4-argon-high"})
+    _write_pins(seat_home, {"agy": "gemini-4-hydrogen-high"})
     plan = _build(builder(tmp_path))
     calls = _external_calls(plan)
     assert {c[1] for c in calls} == {"codex", "agy"}
@@ -1906,7 +1906,7 @@ def test_stub_launch_without_the_codex_freeze_serves_the_roster_top(tmp_path, se
             assert stack.startswith(_watched_codex_prefix(MEMBER, effort))
         else:
             level = "high" if is_arbiter else "medium"
-            assert argv == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-argon-{level}", "-p", _SENTINEL_PROMPT]
+            assert argv == ["--sandbox", "--mode", "plan", "--model", f"gemini-4-hydrogen-{level}", "-p", _SENTINEL_PROMPT]
     # CONTROL: putting the codex pin back in the same HOME changes nothing on these seats (F8) ...
     _write_pins(seat_home)
     frozen = [c for c in _external_calls(_build(builder(tmp_path))) if c[1] == "codex"]
@@ -2120,7 +2120,7 @@ def test_an_unavailable_codex_skeptic_is_re_seated_on_fable_in_coding_ratificati
     # and codex is excluded, so agy is the only non-adversarial provider left. It is still reachable only
     # because the session is DEGRADED — a healthy session bars it (ARBITER_INELIGIBLE_PROVIDERS).
     assert (arb["provider"], arb["path"], arb["model"], arb["seat_model_role"], arb["timeout_s"]) == (
-        "agy", "fallback", "gemini-4-argon-high", "arbiter", 600)
+        "agy", "fallback", "gemini-4-hydrogen-high", "arbiter", 600)
     assert arb["fallback_arbiter_residual"] is True
     assert "unavailable at plan build, excluded from both paths: ['codex']" in arb["constraint"]
     # jc10 MADE VISIBLE, and RE-POINTED at #368. Under amendment 3 (no agy seat) both codex seats substituted
@@ -2276,7 +2276,7 @@ def test_no_eligible_model_substitutes_only_the_seat_whose_effort_has_none(seat_
     # RE-POINTED by the astra reserve (roster rev 4): the `main` codex member is the Sol LITERAL, so "no
     # eligible model" is a roster that does not serve Sol at the seat's effort (seat_model F1: a budgeted
     # literal that codex cannot serve is substitutable, like a TOP seat with no eligible TOP).
-    _write_pins(seat_home, {"agy": "gemini-4-argon-high"})              # codex freeze removed: roster path
+    _write_pins(seat_home, {"agy": "gemini-4-hydrogen-high"})              # codex freeze removed: roster path
     # (a) Sol lacks xhigh: the xhigh skeptic has no eligible model, the medium builder does
     _write_codex_roster(seat_home, [_entry(MEMBER, 2, efforts=("low", "medium")), _entry(CODEX_SUP, 7)])
     assert convene.codex_unavailable_reason() is None                      # NOT a plan-wide signal
@@ -2363,7 +2363,7 @@ def test_agy_seats_are_identical_with_and_without_the_codex_signal(seat_home, co
 @pytest.mark.parametrize("freeze", ["sol", "none"])
 @pytest.mark.parametrize("signal", ["rate_limit_reached", "cli_missing"])
 def test_sol_never_serves_a_substituted_seat_or_the_arbiter(seat_home, codex_on_path, tmp_path, freeze, signal):
-    _write_pins(seat_home, None if freeze == "sol" else {"agy": "gemini-4-argon-high"})
+    _write_pins(seat_home, None if freeze == "sol" else {"agy": "gemini-4-hydrogen-high"})
     builders = {
         "coding-ratification": lambda: _real_plan("coding-ratification"),
         "business-ideation": lambda: _real_plan("business-ideation"),
@@ -2707,7 +2707,7 @@ def _r8_fixture_b(tmp_path):
 
 
 def _no_codex_freeze(home):
-    _write_pins(home, {"agy": "gemini-4-argon-high"})
+    _write_pins(home, {"agy": "gemini-4-hydrogen-high"})
 
 
 def _freeze_codex_on_std(home):
@@ -2715,7 +2715,7 @@ def _freeze_codex_on_std(home):
     For the tests whose subject is that a frozen TOP seat is billed in the `std` class (and so shares
     one admission with a supporting seat): that holds exactly when the freeze names the std model,
     so the freeze reads the tier instead of assuming gpt-5.6-sol is it."""
-    _write_pins(home, {"codex": STD, "agy": "gemini-4-argon-high"})
+    _write_pins(home, {"codex": STD, "agy": "gemini-4-hydrogen-high"})
 
 
 def _invalid_codex_roster(home):
@@ -2779,7 +2779,7 @@ def test_r8_fixture_b_a_claude_adversary_puts_the_recomputed_arbiter_on_agy(seat
     _write_codex_roster(seat_home, _ALL_HIDDEN_CODEX)
     arb = _build(fixture)["arbiter"]
     assert (arb["provider"], arb["path"], arb["model"], arb["timeout_s"]) == (
-        "agy", "fallback", "gemini-4-argon-high", 600)
+        "agy", "fallback", "gemini-4-hydrogen-high", 600)
     assert "no_eligible_model" in arb["constraint"] and "recomputed" in arb["constraint"]
 
 
@@ -2943,7 +2943,7 @@ def test_r14_frozen_seats_persist_freeze_provenance_in_the_plan_and_the_run_reco
     # still has both. Its roles are MIRRORED: the codex seat is the architect and the claude seat is
     # the skeptic, the opposite of coding-ratification — so the two seat ids are SWAPPED, not renamed.
     # The agy slug is written at level -low, which NO seat serves, so frozen_slug is provably the file's value.
-    _write_pins(seat_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-low"})
+    _write_pins(seat_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-low"})
     codex_at, agy_at = _roster_fetched_at(seat_home, "codex"), _roster_fetched_at(seat_home, "agy")
     project = tmp_path / "proj-r14-freeze"
     project.mkdir()
@@ -2963,10 +2963,10 @@ def test_r14_frozen_seats_persist_freeze_provenance_in_the_plan_and_the_run_reco
     assert agy
     for s in agy:
         level = _AGY_LEVEL_BY_ROLE[s["seat_model_role"]]
-        assert s["model"] == f"gemini-4-argon-{level}" != "gemini-4-argon-low"
+        assert s["model"] == f"gemini-4-hydrogen-{level}" != "gemini-4-hydrogen-low"
         assert s["provenance"] == {
-            "requested_selector": f"TOP-argon-{level}", "resolved_model": s["model"], "source": "freeze",
-            "roster_fetched_at": agy_at, "frozen_slug": "gemini-4-argon-low"}, s["seat_id"]
+            "requested_selector": f"TOP-hydrogen-{level}", "resolved_model": s["model"], "source": "freeze",
+            "roster_fetched_at": agy_at, "frozen_slug": "gemini-4-hydrogen-low"}, s["seat_id"]
     assert seats["skeptic"]["provenance"] == _claude_provenance(MAIN)
     # research-synthesis DECLARES its arbiter (D23), so it is the consultant_support row -> OPUS, not the
     # selected `arbiter` row's fable that coding-ratification resolved. Provenance shape is the same.
@@ -2999,7 +2999,7 @@ def test_r14_roster_seats_persist_source_roster_with_the_fetch_time_and_no_froze
     for s in plan["seats"]:
         if s["provider"] == "agy":
             assert s["provenance"] == {
-                "requested_selector": f"TOP-argon-{_AGY_LEVEL_BY_ROLE[s['seat_model_role']]}",
+                "requested_selector": f"TOP-hydrogen-{_AGY_LEVEL_BY_ROLE[s['seat_model_role']]}",
                 "resolved_model": s["model"], "source": "roster", "roster_fetched_at": agy_at}, s["seat_id"]
         elif s["provider"] == "claude":
             assert s["provenance"] == _claude_provenance(s["model"]), s["seat_id"]
@@ -3074,7 +3074,7 @@ def test_r14_a_substituted_seat_persists_its_claude_pins_provenance(seat_home, c
     # the arbiter recomputed without codex lands on agy (fallback) and carries agy's freeze provenance
     arb = plan["arbiter"]
     assert (arb["provider"], arb["provenance"]["source"], arb["provenance"]["frozen_slug"],
-            arb["provenance"]["requested_selector"]) == ("agy", "freeze", "gemini-4-argon-high", "TOP-argon-high")
+            arb["provenance"]["requested_selector"]) == ("agy", "freeze", "gemini-4-hydrogen-high", "TOP-hydrogen-high")
     assert convene.schema_validate(plan, convene.load_schema()) == []
     assert convene.schema_validate(record, convene.load_run_record_schema()) == []
 
@@ -3176,7 +3176,7 @@ def test_fr1_f15_a_frozen_codex_seat_with_an_invalid_roster_persists_roster_inva
 
     CONTROLS in the same body: (1) a VALID roster in the same HOME builds, with no key; (2) the same invalid
     roster with NO freeze fails the same way; (3) the freeze exception is intact for a TOP row."""
-    _write_pins(seat_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+    _write_pins(seat_home, {"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
     _invalid_codex_roster(seat_home)
     with pytest.raises(convene.ConveneError) as e:
         _real_plan("research-synthesis")
@@ -3591,7 +3591,7 @@ def test_d2_an_admission_refusal_recomputes_the_arbiter_without_codex(seat_home,
     # again (the user-advocate), so with BOTH codex seats substituted by the refusal the recomputed arbiter
     # is agy on the FALLBACK path: claude holds the adversary, agy is the one non-adversarial provider. It
     # is still reachable only because the session is DEGRADED (ARBITER_INELIGIBLE_PROVIDERS bars it otherwise).
-    assert (arb["provider"], arb["path"], arb["model"]) == ("agy", "fallback", "gemini-4-argon-high")
+    assert (arb["provider"], arb["path"], arb["model"]) == ("agy", "fallback", "gemini-4-hydrogen-high")
     assert "unavailable at plan build, excluded from both paths: ['codex']" in arb["constraint"]
 
 
@@ -3965,8 +3965,8 @@ def test_d3_a_declared_arbiter_that_shares_a_model_with_a_seat_is_refused(tmp_pa
 
 
 def test_d3_one_agy_family_version_at_two_levels_is_one_model(tmp_path):
-    assert convene.model_identity("agy", "gemini-4-argon-high") == convene.model_identity("agy", "gemini-4-argon-medium")
-    assert convene.model_identity("agy", "gemini-4-argon-high") != convene.model_identity("agy", "gemini-3.7-argon-high")
+    assert convene.model_identity("agy", "gemini-4-hydrogen-high") == convene.model_identity("agy", "gemini-4-hydrogen-medium")
+    assert convene.model_identity("agy", "gemini-4-hydrogen-high") != convene.model_identity("agy", "gemini-3.7-hydrogen-high")
     assert convene.model_identity("claude", "opus") != convene.model_identity("claude", "fable")
     seats = [
         {"ref": "skeptic", "provider": "codex", "effort": "xhigh", "adversarial_role": True},
@@ -3975,12 +3975,12 @@ def test_d3_one_agy_family_version_at_two_levels_is_one_model(tmp_path):
     ]
     declared = {"provider": "agy", "role": "arbiter"}
     with pytest.raises(convene.ConveneError) as e:
-        _build(_d3_profile(tmp_path, "argon", seats, arbiter=declared))
-    assert "'gemini-4-argon-high'" in str(e.value) and "['operator']" in str(e.value)
-    # CONTROL: with no agy member seat the same declared argon-high arbiter resolves
+        _build(_d3_profile(tmp_path, "hydrogen", seats, arbiter=declared))
+    assert "'gemini-4-hydrogen-high'" in str(e.value) and "['operator']" in str(e.value)
+    # CONTROL: with no agy member seat the same declared hydrogen-high arbiter resolves
     seats[2] = {"ref": "operator", "provider": "claude", "effort": "default"}
-    plan = _build(_d3_profile(tmp_path, "noargon", seats, arbiter=declared))
-    assert (plan["arbiter"]["provider"], plan["arbiter"]["model"]) == ("agy", "gemini-4-argon-high")
+    plan = _build(_d3_profile(tmp_path, "nohydrogen", seats, arbiter=declared))
+    assert (plan["arbiter"]["provider"], plan["arbiter"]["model"]) == ("agy", "gemini-4-hydrogen-high")
 
 
 def test_d3_a_declared_arbiter_does_not_rescue_a_profile_with_no_adversarial_seat(tmp_path):
@@ -4123,7 +4123,7 @@ def _d3_expected_row(plan):
     agy = ", ".join(f"{s['seat_id']} ({s['seat_weight']})" for s in plan["seats"] if s["provider"] == "agy")
     a = plan["arbiter"]
     name = (_TIER_NAME.get(a["model"], a["model"]) if a["provider"] == "claude"
-            else "agy argon" if a["provider"] == "agy" else a["model"])
+            else "agy hydrogen" if a["provider"] == "agy" else a["model"])
     how = "separate session" if a.get("independence") == "separate-session" else f"selected, {a['path']} path"
     return (codex, main_seats, agy, f"{name} ({a['provider']} {a['seat_model_role']}), {how}")
 
@@ -4255,7 +4255,7 @@ _A3_TWO_CODEX_PROFILES = ("business-ideation", "website-ux", "writing-cv", "codi
 def test_368_every_profile_seats_exactly_one_agy_seat_and_none_declares_an_agy_arbiter():
     """#368 (supersedes AMENDMENT 3 item (5), the D25 carve-out, and the test that pinned it,
     test_a3_research_synthesis_is_the_only_profile_that_seats_agy — renamed because its name became false).
-    agy (Gemini 4 Argon) returns as ONE ADDED seat in each of the four profiles D25 emptied; research-synthesis
+    agy (Gemini 4 Hydrogen) returns as ONE ADDED seat in each of the four profiles D25 emptied; research-synthesis
     keeps its operator. A CONTROL that fails if an agy seat appears, moves or multiplies anywhere.
 
     Written as a scan of every profile on disk rather than a list, so a SIXTH profile added later cannot slip
@@ -4300,9 +4300,9 @@ def test_368_a_sized_convene_serves_the_agy_seat_the_size_level_and_pattern_1(tm
                                           size=size)
         seat = _by_id(plan)[sid]
         want = "medium" if (name == "research-synthesis" and size is None) else level
-        assert (seat["provider"], seat["model"]) == ("agy", f"gemini-4-argon-{want}"), (name, size)
+        assert (seat["provider"], seat["model"]) == ("agy", f"gemini-4-hydrogen-{want}"), (name, size)
         assert seat["guard_stack"] == (f'(d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan '
-                                       f'--model gemini-4-argon-{want} -p "…" < /dev/null)')
+                                       f'--model gemini-4-hydrogen-{want} -p "…" < /dev/null)')
         assert "--dangerously-skip-permissions" not in seat["guard_stack"]
         assert plan["arbiter"]["provider"] == "claude", name
 
@@ -4755,7 +4755,7 @@ def test_x6_the_facts_the_docs_quote_hold_for_every_shipped_profile(seat_home, c
             n: ["agy", "claude"] for n in _D3_ALL_PROFILES}
         assert {n: (p["arbiter"]["provider"], p["arbiter"]["model"], p["arbiter"]["path"]) for n, p in refused.items()} == {
             **{n: ("claude", SUPPORT, "fallback") for n in _D3_DECLARING},
-            "coding-ratification": ("agy", "gemini-4-argon-high", "fallback")}
+            "coding-ratification": ("agy", "gemini-4-hydrogen-high", "fallback")}
     assert not codex_quota.budget_path_for(project).exists()
 
 

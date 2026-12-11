@@ -22,7 +22,7 @@ THE TIERS
                         protected codex seat is a CODEX_STD literal. seat_model checks its
                         ROLE_TABLE against this field at import (fail closed).
 
-  AGY_FAMILY            the ONE Gemini model family agy may serve (rev 6: "argon"). seat_model
+  AGY_FAMILY            the ONE Gemini model family agy may serve (rev 9: "hydrogen"). seat_model
                         builds its agy family rule from it (gemini-<v>-<family>-<level>) and
                         refuses every other family - flash, pro and non-Google slugs - on every
                         agy path. HISTORY rows before rev 6 carry no `agy_family`; every reader
@@ -52,7 +52,7 @@ HOW TO SWAP (the runbook, docs/model-roster-swap.md, has the full procedure)
 """
 
 SCHEMA = "model-roster.v1"
-REVISION = 8                    # monotonic; bumped by every swap
+REVISION = 9                    # monotonic; bumped by every swap
 CLAUDE_MAIN = "opus"            # protected seats: code_reviewer, consultant_main, arbiter, escalation
 CLAUDE_SUPPORT = "sonnet"       # consultant_support (and avengers declared arbiters that use it)
 CLAUDE_BENCHED = frozenset({"fable"})   # refused at dispatch on every Claude path (family token)
@@ -60,7 +60,7 @@ CLAUDE_MAIN_ELIGIBLE = frozenset({"fable", "opus"})  # capability floor for the 
 CODEX_STD = "gpt-6.1-sol"       # codex std tier (consultant_main, arbiter, light/medium code_reviewer)
 CODEX_SUPPORT = "gpt-6.1-terra"  # codex support tier (consultant_support)
 CODEX_TOP_ROLES = ("code_reviewer@complex", "escalation")  # the TOP reserve (rev 4)
-AGY_FAMILY = "argon"            # the ONLY Gemini family agy may serve (rev 6)
+AGY_FAMILY = "hydrogen"         # the ONLY Gemini family agy may serve (rev 9; rev 6-8: argon)
 AGY_HARNESS_VERSION = "4"       # the version used when no agy roster cache is readable
 AGY_LEVEL_BY_SIZE = {"light": "low", "medium": "medium", "complex": "high"}  # agy level per task size (rev 7)
 HISTORY = (
@@ -102,4 +102,12 @@ HISTORY = (
      "agy_level_by_size": {"light": "low", "medium": "medium", "complex": "high"},
      "reason": "User: update every seat to the latest iteration; gpt-6.1-terra is listed (priority 3, "
                "API-supported, medium offered) and replaces gpt-5.6-terra on the codex support tier"},
+    {"rev": 9, "at": "2026-12-08", "claude_main": "opus", "claude_support": "sonnet",
+     "codex_std": "gpt-6.1-sol", "codex_support": "gpt-6.1-terra", "benched": ("fable",),
+     "codex_top_roles": ("code_reviewer@complex", "escalation"), "agy_family": "hydrogen",
+     "agy_level_by_size": {"light": "low", "medium": "medium", "complex": "high"},
+     "reason": "User (2026-12-02 directive, #389): agy 1.5.22 no longer lists Gemini 4 Argon (shut down "
+               "2026-12-15), so no agy seat resolved; Gemini 4 Hydrogen replaces it (107/117 full pack, "
+               "harness 24/24, level with Neon on accuracy and ~1.6x faster; "
+               "docs/reviews/2026-12-02-agy-argon-retired-eval)"},
 )

@@ -1,9 +1,9 @@
-# Spawn brief — the one canonical block (#313)
+# Spawn brief: the one canonical block (#313)
 
-Every spawned or unattended agent (bob, alf, challengers, reviewers, team leads, specialists,
-codex/agy seats, workflow stages) starts cold: its brief is the only definition of done it will
-ever see. So every spawn brief carries this block, even when a field is one line. Source:
-`docs/ai-prompts-claude-5-5.md` §2.1 and design `docs/plans/2026-09-25-apply-the-contract-design.md` §3.
+A spawned or unattended agent starts cold: its brief is the only definition of done it will see. So
+every spawn brief carries this block, even when a field is one line. Source:
+`docs/ai-prompts-claude-5-5.md` §2.1; maintainer notes (lint scope, enforcement limits, the
+clarification allowance): `docs/spawn-brief-maintainers.md`.
 
 <!-- spawn-brief.v1 id=spawn-brief.canonical -->
 ```text
@@ -14,81 +14,52 @@ Open questions: material ones only (answers would change the work) — return on
   needs.kind: clarification BEFORE starting; otherwise decide, note the assumption, proceed.
 Done when: <checkable; cite DW-n where a design exists>
 Stop when: done-when holds | the round bound is reached | blocked (state the blocker)
-Report: what you did, what you found, what you need from the requester.
+Report: what you did, what you found, what you need from the requester. If the environment is
+  broken (missing file or tool, bad credential, a tool failing silently), say so and stop that part.
 ```
 
 ## How the fields are filled
 
-- **Done when** is checkable by someone other than the author: tests named, files produced,
-  criteria met. Where a design doc exists, cite its `DW-n` ids; a reviewer reads the DWs from the
-  design doc, never from the brief, and rules each one `met | unmet | unverified` with evidence
-  (`unverified` counts as not met).
-- **Stop when** always names the bound of the loop the spawn sits in: a D21 fix round, a qa
-  re-review, a challenger re-challenge. The bound is an outer-loop count (at most 2 fix rounds, then
-  the user decides); exhausting it is a stop, never a pass.
-- **Open questions** — only executors (bob via the Agent tool or `bob-stage`, and alf) may return a
-  `needs.kind: clarification`, once per approved brief, before any mutation. Its payload:
-  `{questions: [≤3, each with "work changes if…"], default_if_unanswered}`, with `status: PARTIAL`
-  and `files_changed: []`. A second request becomes `user-decision`. D21 fix-round spawns and
-  escalation retries may not ask: the verified finding, or the prior attempt, is their brief.
-  Reviewers and challengers get the text only: they decide, note the assumption and proceed.
-- **The caller persists the allowance.** The main loop answers from settled context where it can,
-  bundles only the genuinely open questions into one user turn, and respawns with `Answers:` plus
-  `clarification_used: true`. The asking agent writes nothing; the caller holds the allowance —
-  the forge cycle directory for an Agent-tool spawn, and for `bob-stage` the outcome rows
-  themselves, read back by `effort_policy.py admit-clarification --plan-id <plan>` (keyed on the
-  plan, so later WPs inherit it and no flag can re-grant it).
+- **Done when** is checkable by someone other than the author: tests named, files produced, criteria
+  met. Where a design doc exists, cite its `DW-n` ids; a reviewer rules each `met | unmet | unverified`
+  with evidence (`unverified` counts as not met).
+- **Stop when** names the bound of the loop the spawn sits in (a D21 fix round, a qa re-review, a
+  challenger re-challenge): at most 2 fix rounds, then the user decides. Exhausting it is a stop, never a pass.
+- **Open questions**: only executors (bob via the Agent tool or `bob-stage`, and alf) may return
+  `needs.kind: clarification`, once per approved brief, before any change: `status: PARTIAL`,
+  `files_changed: []`, payload `{questions: [≤3, each with "work changes if…"], default_if_unanswered}`.
+  Fix-round spawns and escalation retries may not ask; reviewers and challengers decide and proceed.
+- **Which kind for a broken environment:** always `needs.kind: user-decision` with an `environment`
+  payload, whenever the environment blocked the work; never `auth-or-missing-tool`, which the
+  execution-report schema rejects.
+- **A broken environment** (a missing file or tool, a bad credential, a tool that fails silently) is
+  reported, not worked around: `status: PARTIAL` or `FAILED`, `needs.kind: user-decision`, payload
+  `{"environment": "<what failed, how it showed>"}`. That kind never buys a stronger model, which is right:
+  the fix is outside the agent. (A dedicated enum value would change the execution-report schema, whose
+  hash the `workflows/` scripts pin; that is a separate change.)
+- **Scratch space:** a spawn (and its brief) makes temporary files in its own `mktemp -d` directory, never
+  a hardcoded `/tmp/<name>` path: parallel runs collide on a fixed path, and files leak between runs.
+- Spawn templates keep the Non-goals, Done when and Stop when slots inline with a one-line pointer here;
+  `skills/_meta/contract_lint.py` pins them (`SPAWN_BRIEFS`, `LOOPS`).
 
-## Where this block lives
+## Limits of the loop records
 
-An Agent prompt string cannot include a file, so each spawn template keeps the Non-goals, Done
-when and Stop when slots **inline** and adds a one-line pointer here. The templates are pinned in
-`skills/_meta/contract_lint.py` (`SPAWN_BRIEFS`), each behind a `spawn-brief.v1` marker line; the
-bounded loops are pinned there too (`LOOPS`), each behind a `contract:loop` marker line.
+What the fix-loop and clarification checks cannot catch (full notes: `docs/spawn-brief-maintainers.md`,
+in the repo only):
+- The records are agent-writable JSONL (`.process-observations/spawn-runs.jsonl`): deleting rows resets
+  the fix-round count and the clarification allowance.
+- The D21 loop is keyed on the design doc's path: a renamed or copied doc starts a new loop.
+- `--user-ref` is provenance, not authentication; why a second automatic fix round starts, and which
+  disposition a re-review records, are dispatcher discipline that the code does not check.
+- The checks target honest mistakes, not an agent set on editing the store or the design doc.
 
-**What the lint is, and what it is not.** It is template regression protection: it fails when a
-pinned template loses a field or a pinned loop loses its bound. It is **not** universal runtime
-enforcement — a brief the main loop composes by hand is only as good as the author's use of this
-block. The one runtime producer that renders the block itself is `workflows/bob-stage.js`.
+## The review bar
 
-**Documented gap — script brief producers.** Some briefs are built by Python or shell code, not
-by a Markdown template, and the lint does not reach them: `skills/_meta/audit_spawn.py`,
-`skills/_meta/verification_arbiter_spawn.py`, `skills/_meta/visual_arbiter_spawn.py`,
-`skills/_meta/design_drift_arbiter_spawn.py` (the cold-context verifier seats, whose bar is their
-rubric and schema), and `skills/smart-config/scripts/model_policy.py` / `skills/_meta/spawn_usage.py`
-(which resolve models and record usage but compose no brief). They are neither marked nor
-excluded; bringing a script producer under the contract is a separate change.
-
-**Honest limits of the enforcement (#313 D21 fix round 2).**
-- The loop and clarification records are agent-writable JSONL
-  (`.process-observations/spawn-runs.jsonl`). Deleting or truncating rows resets the fix-round
-  count and the clarification allowance. That is a trust-model limit of an append-only file, not
-  something the checks can close.
-- `bob-stage` cannot see the store. It validates the admissions the dispatcher passes; a forged
-  or replayed fix admission is refused at `effort_policy.py record-dispatch` (under the store's
-  write lock) and flagged by `effort_rollup.py` (`unbound_fix_dispatches`). A forged
-  `clarification_admission` is refused only as far as its shape can show (its state must agree
-  with its flag); the allowance itself is enforced where the outcome rows are recorded.
-- `admit-clarification` fails CLOSED: a dispatch of the plan with no outcome row yet makes the
-  allowance `unknown`, which may run but may not ask.
-- `--user-ref` on a user-directed round is provenance (who is claimed to have asked), not
-  authentication.
-- The D21 loop is keyed on the design doc's path: a renamed, copied or hard-linked design doc
-  starts a new loop. Linked git worktrees share the main worktree's ledger.
-- The Done-when parser fails closed on the forms it knows (fences, duplicate or unclassifiable
-  headings, dash-like / quoted / linked / struck DW ids). Unicode confusables beyond those, and
-  HTML-comment tricks beyond the duplicate-heading refusal, are not handled.
-- These checks target honest mistakes, not a determined agent that can edit the store or the
-  design doc.
-
-**Clarification and mutation, checked by the dispatcher.** A stage that asks must have changed
-nothing. `bob-stage` rejects a clarification whose report lists files, but a report can omit
-them, so the dispatcher also compares `git status --porcelain` before and after a clarification
-dispatch and treats any difference as a mutation (a `user-decision`, and the attempt counts).
+Every reviewer brief carries the exact `REVIEW_BAR` line from `skills/_meta/contract_lint.py` (copy it
+from the constant). A blocker under the bar is critical or major; everything else is a follow-up. A
+confirming review reports blockers only.
 
 ## Scale by ask size
 
-Interactive asks do not carry this ceremony (CLAUDE.md "Ask size sets the contract"): a trivial
-ask is its own brief, a medium ask restates itself with a one-line done-when. Only spawns always
-carry the full block. Contract prose is **never** an input to effort grading (`effort_policy.py`
-grades from `complexity` and `files` only).
+Interactive asks skip this ceremony (CLAUDE.md "Ask size sets the contract"); only spawns always carry
+the full block. Contract prose never feeds effort grading (`effort_policy.py` uses `complexity` and `files`).

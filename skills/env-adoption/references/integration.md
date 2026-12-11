@@ -39,7 +39,7 @@ Branch on capabilities:
 Before: "Always check Codex availability before delegating. Run `codex --version` first."
 After: "Read `tools.codex.installed` from `~/.claude/state/inventory.json`. If false, skip Codex delegation."
 
-### hard-rules-checklist
+### hard-rules-checklist (retired in #408; the rule now lives in `~/.claude/CLAUDE.md`)
 
 Before: Individual per-tool check reminders.
 After: "Verify env-adoption session state exists for current session."

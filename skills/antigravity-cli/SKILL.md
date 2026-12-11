@@ -20,6 +20,19 @@ this page from `agy help <sub>` and `agy models`, dated where it stands.
 > **Do NOT confuse this with the Vertex AI Gemini API, which is alive and in use** —
 > `vertex-banana` calls it directly via `VERTEX_API_KEY` with no CLI dependency. Retiring the
 > *CLI* did not retire the *API*.
+>
+> **Nor with the gemini CLI as a skills TARGET, which is also alive** (clarified 2026-07-29). The
+> retirement is about the gemini CLI as a *delegate* (a tool the harness calls out to: no
+> `gemini -p`, no `mcp__gemini-cli__*`). As a *skills consumer* (a tool that reads the skill
+> library) it stays: `install.py --target g` mirrors skills to `~/.gemini/skills/` for legacy
+> enterprise systems. The matrix in `install.py` (`SKILL_CONSUMERS` / `DELEGATES`, shown by
+> `install.py --preview`) declares which scope each tool has.
+>
+> **Provider diversity (2026-07-25).** agy and the old gemini CLI were both Google, so gemini never
+> added provider diversity over agy; only Claude and Codex do. When agy no-shows, the honest outcome
+> is a two-provider round, recorded as such, never papered over with a same-vendor substitute. `agy`
+> authenticates through the Antigravity account (`~/.antigravity/`); the old
+> `GOOGLE_CLOUD_PROJECT= GEMINI_API_KEY=` prefix does not apply.
 
 **Two CLIs matter on this host:** `agy` (`~/.local/bin/agy`, v1.4.12) = the Antigravity-runtime
 delegate (this skill) — the SOLE second-opinion delegate; `antigravity` (`/bin/antigravity`,
@@ -28,7 +41,8 @@ v1.107.0) = the editor (VS Code/code-server fork), NOT for headless orchestratio
 the name — never delete it.
 
 > Canonical host directive: `~/.claude/CLAUDE.md` → "Antigravity CLI (`agy`) — host-specific
-> directive". This skill is the operational detail behind it.
+> directive" (the compact rules). This skill is the operational detail, measurements and history
+> behind it.
 
 ## When to use
 
@@ -185,11 +199,13 @@ Measured with the setting on (as found on this host; one run per case, plan colu
   the roster's (see the Models HARD-RULE). If a decision needs other reasoning, escalate to a
   different arm rather than repointing agy's model.
 
-## Models (2026-10-20 roster cache, `agy models` via env-adoption `probe.sh`, agy 1.4.3)
+## Models (2026-12-07 roster cache, `agy models` via env-adoption `probe.sh`, agy 1.5.25; agy 1.5.26 lists the same)
 
 ```
-gemini-4-argon-{high,medium,low}      (the one family agy may serve)
+gemini-4-hydrogen-{high,medium,low}   (the one family agy may serve; roster rev 9)
 ```
+
+agy also lists `gemini-4-hydrogen-xhigh`; the roster serves high / medium / low only.
 
 The cache also lists models of other families and vendors; `seat_model` refuses every one of
 them on every agy path, so they are not reproduced here.
@@ -205,14 +221,16 @@ light → `-low`, medium → `-medium`, complex → `-high`; `--user-request` �
 "utility work" carve-out. The one exception is measurement: `model-eval-pack` may name any model
 agy lists, only to measure it, never for a seat or delegated work.** (User directive; roster rev 6, 2026-10-21. It replaced the
 FLASH-ONLY rule of 2026-07-24: Gemini 4 Argon replaced flash 3.8 on eval evidence — #365, argon
-63/63, flash 3.8 53/63 with every loss a tool-reaching no-show.) `seat_model` enforces it in code
+63/63, flash 3.8 53/63 with every loss a tool-reaching no-show. Roster rev 9, 2026-12-08: Gemini 4
+Hydrogen replaced Argon, which agy 1.5.22 no longer lists — #389, Hydrogen 107/117 on the full pack,
+harness 24/24, level with Neon and about 1.6x faster.) `seat_model` enforces it in code
 on every agy path (roster, freeze pin, env, harness literal); a family swap is a roster revision
 (`docs/model-roster-swap.md`).
 
 | Verdict | Models |
 |---|---|
-| ✅ ALLOWED | `gemini-<v>-argon-{high,medium,low}` — currently `gemini-4-argon-*`; a newer argon version is auto-followed |
-| ❌ FORBIDDEN | `gemini-*-flash-*` — the retired family, although agy still lists it |
+| ✅ ALLOWED | `gemini-<v>-hydrogen-{high,medium,low}` — currently `gemini-4-hydrogen-*`; a newer hydrogen version is auto-followed |
+| ❌ FORBIDDEN | every other Gemini family — `neon`, `carbon`, the `gemini-pro-orchestrator*` slugs, the retired `argon` and `flash` — even when agy lists it |
 | ❌ FORBIDDEN | `gemini-*-pro-*` — any pro line |
 | ❌ FORBIDDEN | `claude-*`, `gpt-oss-*` — every non-Google slug |
 
@@ -245,7 +263,7 @@ the model.
 | `-c`, `--continue` | Continue the most recent conversation |
 | `--conversation <id>` | Resume a specific conversation by ID |
 | `--add-dir <path>` | Add a directory to the workspace (repeatable) |
-| `--model <name>` | Model for the current CLI session (added in 1.0.5; no short `-m` alias). **Convention: always pass it, resolved by `seat_model.py argv --role <role> --provider agy`** — only the roster family (`model_roster.AGY_FAMILY`, currently argon) is allowed; flash, pro, `claude-*` and `gpt-oss-*` are FORBIDDEN on agy (Models HARD-RULE). List choices with `agy models`. |
+| `--model <name>` | Model for the current CLI session (added in 1.0.5; no short `-m` alias). **Convention: always pass it, resolved by `seat_model.py argv --role <role> --provider agy`** — only the roster family (`model_roster.AGY_FAMILY`, currently hydrogen) is allowed; flash, pro, `claude-*` and `gpt-oss-*` are FORBIDDEN on agy (Models HARD-RULE). List choices with `agy models`. |
 | `--sandbox` | Run with terminal restrictions enabled (bubblewrap on Linux). MANDATORY on every call, and MUST come BEFORE `-p` (see FLAG ORDER + SANDBOX RULEs). Restricts the shell only (measured 2026-11-01, 1.4.12) |
 | `--mode <accept-edits\|auto\|plan>` | Agent execution mode. `plan` removes native writes and the shell: the advisory call (#366) |
 | `--disable-slash-commands` | Disables slash commands and skill expansion in print mode. Does NOT stop native skills: one still ran under it (2026-11-01, 1.4.12) |
@@ -261,7 +279,7 @@ Bare `agy` (no `-p`/`-i`) opens an interactive session.
 | `agy changelog` | Show changelog / release notes |
 | `agy help [sub]` | Help for a subcommand |
 | `agy install [--dir D] [--skip-aliases] [--skip-path]` | Configure shell PATH + aliases |
-| `agy models` | List available models (added in 1.0.5; pairs with the `--model` flag). Listed output (2026-10-20 cache, agy 1.4.3) in **Models** above. Note that most of what it lists is OFF-LIMITS here: agy serves the roster family only (argon), so flash, `claude-*` and `gpt-oss-*` all appear in the listing but must never be selected |
+| `agy models` | List available models (added in 1.0.5; pairs with the `--model` flag). Listed output (2026-12-07 cache, agy 1.5.25) in **Models** above. Note that most of what it lists is OFF-LIMITS here: agy serves the roster family only (hydrogen), so the other Gemini families, `claude-*` and `gpt-oss-*` all appear in the listing but must never be selected |
 | `agy update` | Update the CLI |
 | `agy plugin …` | Plugin management (see below); alias `agy plugins` |
 

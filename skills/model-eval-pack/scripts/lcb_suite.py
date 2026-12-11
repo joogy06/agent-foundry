@@ -114,14 +114,22 @@ def prompt(row):
 
 PRELUDE = ("import sys, math, heapq, bisect, itertools, functools, collections, string, re, random, operator\n"
            "from typing import *\nfrom collections import *\nfrom itertools import *\nfrom functools import *\n"
-           "from heapq import *\nfrom bisect import *\nfrom math import *\nsys.setrecursionlimit(1 << 20)\n")
+           "from heapq import *\nfrom bisect import *\nfrom math import *\n"
+           # `from math import *` shadows the built-in three-argument pow with math.pow (two arguments, float):
+           # a correct `pow(a, b, MOD)` then crashes with "pow expected 2 arguments, got 3". Restore it.
+           "from builtins import pow\nsys.setrecursionlimit(1 << 20)\n")
 
 FUNC_RUNNER = r'''
-import json, resource, signal, sys
-resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+import json, os, signal, sys, threading
+# argv[3] == "thread" (always on Windows): no SIGALRM there, so a watchdog thread ends the process at the
+# per-case limit and reports the same error SIGALRM would; no resource module either, so no 4 GiB cap.
+func, per_case = sys.argv[1], float(sys.argv[2])
+use_alarm = hasattr(signal, "SIGALRM") and (sys.argv[3:] or ["alarm"])[0] != "thread"
+if use_alarm:
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 src = open("solution.py", encoding="utf-8").read()
 cases = json.load(open("cases.json", encoding="utf-8"))
-func, per_case = sys.argv[1], float(sys.argv[2])
 def norm(x):
     if isinstance(x, tuple):
         x = list(x)
@@ -130,7 +138,22 @@ def norm(x):
     return x
 def handler(*_):
     raise TimeoutError("case timeout")
-signal.signal(signal.SIGALRM, handler)
+if use_alarm:
+    signal.signal(signal.SIGALRM, handler)
+state = {"passed": 0}
+def watchdog_fired():
+    sys.stdout.write(json.dumps({"passed": state["passed"],
+                                 "error": f"case {state['passed'] + 1}: {TimeoutError('case timeout')!r}"[:200]}) + "\n")
+    sys.stdout.flush(); os._exit(0)
+def start_timer():
+    if use_alarm:
+        signal.setitimer(signal.ITIMER_REAL, per_case); return None
+    t = threading.Timer(per_case, watchdog_fired); t.daemon = True; t.start(); return t
+def stop_timer(t):
+    if use_alarm:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+    elif t is not None:
+        t.cancel()
 ns = {"__name__": "solution"}
 try:
     exec(compile(src, "solution.py", "exec"), ns)
@@ -139,18 +162,19 @@ except BaseException as e:
     print(json.dumps({"passed": 0, "error": "load: " + repr(e)[:200]})); sys.exit()
 passed = 0
 for c in cases:
+    timer = None
     try:
         args = [json.loads(line) for line in c["input"].split("\n") if line.strip()]
         want = json.loads(c["output"])
-        signal.setitimer(signal.ITIMER_REAL, per_case)
+        timer = start_timer()
         got = method(*args)
-        signal.setitimer(signal.ITIMER_REAL, 0)
+        stop_timer(timer)
     except BaseException as e:
-        signal.setitimer(signal.ITIMER_REAL, 0)
+        stop_timer(timer)
         print(json.dumps({"passed": passed, "error": f"case {passed + 1}: {e!r}"[:200]})); sys.exit()
     if norm(got) != norm(want):
         print(json.dumps({"passed": passed, "error": f"case {passed + 1}: wrong answer"})); sys.exit()
-    passed += 1
+    passed += 1; state["passed"] = passed
 print(json.dumps({"passed": passed, "error": ""}))
 '''
 
@@ -182,6 +206,9 @@ def _limits():
     resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 
 
+PORTABLE = os.name == "nt"   # no rlimits / SIGALRM / preexec_fn: watchdog-thread timeouts, no memory cap
+
+
 def grade(row, code, per_case=10.0, total=600.0):
     """Return (passed_cases, total_cases, error)."""
     cases = decode_tests(row["private_test_cases"])
@@ -198,8 +225,9 @@ def grade(row, code, per_case=10.0, total=600.0):
             with open(os.path.join(d, "runner.py"), "w", encoding="utf-8") as f:
                 f.write(FUNC_RUNNER)
             try:
-                p = subprocess.run([sys.executable, "-I", "runner.py", func, str(per_case)], cwd=d,
-                                   capture_output=True, text=True, timeout=total)
+                p = subprocess.run([sys.executable, "-I", "-X", "utf8", "runner.py", func, str(per_case)]
+                                   + (["thread"] if PORTABLE else []), cwd=d, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=total)
                 out = json.loads(p.stdout.strip().splitlines()[-1])
             except subprocess.TimeoutExpired:
                 return 0, n, "grader timeout"
@@ -208,8 +236,9 @@ def grade(row, code, per_case=10.0, total=600.0):
             return out["passed"], n, out["error"]
         for i, c in enumerate(cases):
             try:
-                p = subprocess.run([sys.executable, "-I", "solution.py"], cwd=d, input=c["input"],
-                                   capture_output=True, text=True, timeout=per_case, preexec_fn=_limits)
+                p = subprocess.run([sys.executable, "-I", "-X", "utf8", "solution.py"], cwd=d, input=c["input"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   timeout=per_case, preexec_fn=None if PORTABLE else _limits)
             except subprocess.TimeoutExpired:
                 return i, n, f"case {i + 1}: time limit"
             if p.returncode != 0:

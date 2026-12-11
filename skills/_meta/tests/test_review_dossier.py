@@ -1368,3 +1368,107 @@ def test_the_new_fixtures_build_byte_identical_dossiers(tmp_path, which):
     assert rd._canonical(first.manifest).encode("utf-8") == rd._canonical(
         second.manifest).encode("utf-8")
     assert first.nonce == second.nonce
+
+
+# --------------------------------------------------------------------------- #
+# Evidence archives (review-loop-good-enough design s6, DW-6)
+# --------------------------------------------------------------------------- #
+
+def _archive_repo(repo):
+    repo.write("src/app.py", "x = 1\n")
+    for i in range(3):
+        repo.write("docs/reviews/2026-01-0{0}-r/evidence-{0}.txt".format(i),
+                   _bulk("ev{0}".format(i)))
+    repo.write("docs/reviewsX/near.md", "a namesake, not under the archive\n")
+    repo.write("docs/reviews/gates.py", "g = 1\n")   # risk-tagged by basename
+
+
+def test_evidence_archive_files_are_listed_without_content(repo):
+    _archive_repo(repo)
+    dossier = rd.build_dossier(str(repo.path), evidence_archives=["docs/reviews/"])
+    reasons = {o["path"]: o["reason"] for o in dossier.omissions}
+    evidence = sorted(p for p, r in reasons.items() if r == rd.OMISSION_EVIDENCE)
+    assert evidence == ["docs/reviews/2026-01-0{0}-r/evidence-{0}.txt".format(i) for i in range(3)]
+    carried = [r["path"] for p in range(len(dossier.parts)) for r in regions_of(dossier, p)]
+    for path in evidence:
+        assert rd.escape_path(path) not in carried
+        assert path in {e["path"] for e in dossier.manifest["entries"]}
+    # whole path segments only, and a risk-tagged file is never evidence
+    assert rd.escape_path("docs/reviewsX/near.md") in carried
+    assert "docs/reviews/gates.py" not in reasons
+    assert rd.escape_path("docs/reviews/gates.py") in carried
+    assert dossier.manifest["evidence_listed"] == 3
+    assert dossier.coverage == "full"
+    text = "full; 3 evidence files listed without content"
+    assert dossier.manifest["coverage_text"] == text
+    assert "### COVERAGE " + text in dossier.parts[0]
+
+
+def test_evidence_spends_no_budget(repo):
+    repo.write("src/app.py", "x = 1\n")
+    for i in range(40):
+        repo.write("docs/reviews/r{0:02d}.md".format(i), _bulk("r{0}".format(i)))
+    cap = rd.estimate_tokens(_bulk("r0")) * 2
+    dossier = rd.build_dossier(str(repo.path), cap_tokens=cap,
+                               evidence_archives=["docs/reviews"])
+    assert dossier.manifest["parts"] == 1
+    assert dossier.coverage == "full"
+    assert dossier.manifest["evidence_listed"] == 40
+
+
+def test_without_the_flag_nothing_is_evidence(repo):
+    _archive_repo(repo)
+    dossier = rd.build_dossier(str(repo.path))
+    assert dossier.manifest["evidence_listed"] == 0
+    assert dossier.manifest["coverage_text"] == dossier.coverage
+    assert not [o for o in dossier.omissions if o["reason"] == rd.OMISSION_EVIDENCE]
+
+
+def test_a_rename_into_an_archive_is_not_evidence(repo):
+    repo.write("src/old.py", "y = 2\n" * 50)
+    repo.commit("old")
+    (repo.path / "docs" / "reviews").mkdir(parents=True)
+    repo.git("mv", "src/old.py", "docs/reviews/old.py")
+    dossier = rd.build_dossier(str(repo.path), evidence_archives=["docs/reviews"])
+    assert not [o for o in dossier.omissions if o["reason"] == rd.OMISSION_EVIDENCE]
+
+
+def test_partial_coverage_text_names_the_evidence(repo):
+    repo.write_bytes("blob.bin", b"\x00\x01binary\x00")
+    repo.write("docs/reviews/r.md", "review\n")
+    dossier = rd.build_dossier(str(repo.path), evidence_archives=["docs/reviews"])
+    assert dossier.manifest["coverage_text"] == "partial; 1 evidence file listed without content"
+
+
+@pytest.mark.parametrize("bad", ["", "/abs", "../up", "docs/../.."])
+def test_a_bad_evidence_archive_is_refused(repo, bad):
+    with pytest.raises(rd.DossierError):
+        rd.build_dossier(str(repo.path), evidence_archives=[bad])
+
+
+def test_the_cli_takes_evidence_archive(repo, tmp_path, capsys):
+    _archive_repo(repo)
+    rc = rd.main([str(repo.path), "--dest", str(tmp_path / "d"), "--json",
+                  "--evidence-archive", "docs/reviews"])
+    assert rc == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert manifest["evidence_listed"] == 3
+    assert manifest["coverage_text"].startswith("full; 3 evidence files")
+
+
+def test_an_archive_path_itself_is_never_evidence(repo):
+    # fix round 1 item 2: strict descendants only; the archive path itself stays reviewable.
+    repo.write("src/ordinary.py", "x = 1\n")
+    repo.write("docs/reviews/r.md", "review\n")
+    dossier = rd.build_dossier(str(repo.path),
+                               evidence_archives=["src/ordinary.py", "docs/reviews"])
+    reasons = {o["path"]: o["reason"] for o in dossier.omissions}
+    assert "src/ordinary.py" not in reasons
+    assert rd.escape_path("src/ordinary.py") in [r["path"] for r in regions_of(dossier)]
+    assert reasons.get("docs/reviews/r.md") == rd.OMISSION_EVIDENCE
+
+
+def test_a_symlink_at_the_archive_path_stays_reviewable(repo):
+    os.symlink("elsewhere", str(repo.path / "evidence"))
+    dossier = rd.build_dossier(str(repo.path), evidence_archives=["evidence"])
+    assert not [o for o in dossier.omissions if o["reason"] == rd.OMISSION_EVIDENCE]

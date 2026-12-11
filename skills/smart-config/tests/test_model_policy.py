@@ -510,7 +510,7 @@ def _bump_revision_only(text):
         'CLAUDE_MAIN_ELIGIBLE = frozenset({"fable", "opus"})\n'
         'CODEX_STD = "gpt-5.6-sol"\n'
         'CODEX_TOP_ROLES = ("code_reviewer@complex", "escalation")\n'   # the astra reserve (rev 4)
-        'AGY_FAMILY = "argon"\n'                                         # the agy family (rev 6, #367)
+        'AGY_FAMILY = "hydrogen"\n'                                         # the agy family (rev 6, #367)
         'AGY_HARNESS_VERSION = "4"\n'
         'HISTORY = (\n'
         '    {"rev": 1, "at": "2026-09-14", "claude_main": "fable", "claude_support": "opus",\n'
@@ -582,13 +582,13 @@ def _fixture_roster(revision, benched_live, history_benched, main="opus"):
         'CLAUDE_MAIN_ELIGIBLE = frozenset({"fable", "opus"})\n'
         'CODEX_STD = "gpt-5.6-sol"\n'
         'CODEX_TOP_ROLES = ("code_reviewer@complex", "escalation")\n'   # the astra reserve (rev 4)
-        'AGY_FAMILY = "argon"\n'                                         # the agy family (rev 6, #367)
+        'AGY_FAMILY = "hydrogen"\n'                                         # the agy family (rev 6, #367)
         'AGY_HARNESS_VERSION = "4"\n'
         'HISTORY = (\n'
         '    {"rev": 1, "at": "2026-09-14", "claude_main": "fable", "claude_support": "opus",\n'
         '     "codex_std": "gpt-5.6-sol", "benched": (), "reason": "fixture"},\n'
         '    {"rev": 2, "at": "2026-09-23", "claude_main": "opus", "claude_support": "sonnet",\n'
-        f'     "codex_std": "gpt-5.6-sol", "benched": {history_benched}, "agy_family": "argon", "reason": "fixture"}},\n'
+        f'     "codex_std": "gpt-5.6-sol", "benched": {history_benched}, "agy_family": "hydrogen", "reason": "fixture"}},\n'
         ')\n'
     )
 
@@ -621,7 +621,7 @@ def test_a_legit_revert_still_unbenches(tmp_path):
     rev3 = rev3[:-2] + ('    {"rev": 3, "at": "2026-09-24", "claude_main": "fable", "claude_support": "sonnet",\n'
                         '     "codex_std": "gpt-5.6-sol", "benched": (),\n'
                         # the astra reserve (roster rev 4): a revert carries the live TOP reserve too
-                        '     "codex_top_roles": ("code_reviewer@complex", "escalation"), "agy_family": "argon", "reason": "fixture revert"},\n)\n')
+                        '     "codex_top_roles": ("code_reviewer@complex", "escalation"), "agy_family": "hydrogen", "reason": "fixture revert"},\n)\n')
     import shutil
     copy = _copy_resolver_into(tmp_path, None, floor="frozenset()")
     meta = tmp_path / "tree" / "skills" / "_meta"

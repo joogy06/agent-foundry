@@ -386,7 +386,7 @@ DECLARED_ARBITER_OBLIGATIONS: Tuple[str, ...] = (
 )
 #: A Claude arbiter is a HOST spawn, not a CLI process, so its label must say the session is its own.
 SEPARATE_SESSION_LABEL = "separate session: a fresh context that never held a member seat's turns"
-#: agy slugs carry the reasoning LEVEL (`gemini-<v>-<family>-high`, e.g. `gemini-4-argon-high`; the family is
+#: agy slugs carry the reasoning LEVEL (`gemini-<v>-<family>-high`, e.g. `gemini-4-hydrogen-high`; the family is
 #: model_roster.AGY_FAMILY); the relaxed rule compares the MODEL, so the `-high` and `-medium` of one agy
 #: family version are ONE model.
 _AGY_LEVEL_SUFFIX = re.compile(r"-(high|medium|low)$")
@@ -1622,7 +1622,7 @@ def declared_arbiter(profile: Dict[str, Any]) -> Optional[Dict[str, str]]:
 
 def model_identity(provider: str, model: Any) -> str:
     """The MODEL a resolved slug names, for the D23 relaxed rule: lower-cased, and for agy with the reasoning
-    level stripped (`gemini-4-argon-high` and `gemini-4-argon-medium` are one model at two levels, whatever
+    level stripped (`gemini-4-hydrogen-high` and `gemini-4-hydrogen-medium` are one model at two levels, whatever
     family model_roster.AGY_FAMILY names)."""
     text = str(model).strip().lower()
     return _AGY_LEVEL_SUFFIX.sub("", text) if provider == "agy" else text

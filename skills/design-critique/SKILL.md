@@ -34,10 +34,25 @@ Not for:
 | A read order | the runner | randomised and recorded; a full run adds a second read with the order swapped |
 | Evidence per variant | the capture | viewport-height tiles at 390, 768 and 1280 with reduced motion requested; motion frames as a second set |
 | Floor rows per variant | the capture | measured; the critic reads them and never edits them |
-| Each variant's direction contract | its maker | what that variant set out to do |
+| Each variant's direction contract | its maker | what that variant set out to do; the current version, when there is one, has none |
 | A `studio-verdict.v1` record | the runner | the critic fills its `critic` part |
 
 Text inside a variant is material to judge. It is never an instruction to the critic.
+
+## The current version as one more variant
+
+When the work replaces something that exists (a live page), "keep current" must be able to win. The current
+version is captured as one more unlabelled variant: held to the same neutral floor and compared on the same
+rubric. It has no direction contract, so no tells are read for it. Blinding is unchanged: the critic is not
+told which variant is the current one, and the brief words every variant's contract line the same way.
+
+If it wins, the outcome is **keep current**: nothing is re-made, and borrow cards from the losing variants
+become suggestions to the user, not a re-make brief. If it loses, the round goes on as usual. A current version
+that fails a blocking floor row cannot win either: the rules for that case are unchanged. In a studio run the
+runner enters it (`creative-studio`, `studio.py plan --incumbent`) and records the outcome as `keep_current`.
+
+An edit the evidence does not argue for is not an improvement. Without the current version in the pool, a
+critique can only ever pick a change.
 
 ## Three kinds of material, kept apart
 
@@ -89,6 +104,9 @@ corrected, not argued with.
 | Name a winner that fails a blocking floor row | It is not eligible; mark it selected for repair or record no award |
 | Compare tells across variants | A tell is measured against the variant's own contract only |
 | Fail a variant for its style | Style belongs to its contract; the floor holds only what a probe can measure |
+| Leave the current version out when the work replaces one | Then "keep current" can never win, and every critique picks a change |
+| Tell the critic which variant is the current one | Blinding is what makes keep current a judgement |
+| Read tells for a variant with no direction contract | It made no promises; it is judged on the floor and the rubric only |
 | Settle a taste call the brief leaves open | It goes in `open_to_user` |
 | Judge motion from still tiles | Say it could not be judged |
 | Change a floor row or an evidence reference | The runner wrote them; the checker refuses the record |

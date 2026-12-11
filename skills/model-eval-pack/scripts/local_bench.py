@@ -62,7 +62,8 @@ def append_csv(path, cols, row):
 
 def sh(cmd):
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=20).stdout.strip()
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=20).stdout.strip()
     except Exception:
         return ""
 
@@ -72,13 +73,30 @@ def get_json(url, timeout=10):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
-def host_specs(base):
-    meminfo = {}
+def meminfo_kib():
+    """{"MemTotal": kiB, "MemAvailable": kiB}: /proc/meminfo on Linux, GlobalMemoryStatusEx on Windows, {} else."""
+    if os.name == "nt":
+        import ctypes
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        st = MEMORYSTATUSEX(); st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return {}
+        return {"MemTotal": st.ullTotalPhys // 1024, "MemAvailable": st.ullAvailPhys // 1024}
     try:
         with open("/proc/meminfo", encoding="utf-8") as f:
-            meminfo = {l.split(":")[0]: int(l.split()[1]) for l in f}
+            return {l.split(":")[0]: int(l.split()[1]) for l in f}
     except OSError:
-        pass
+        return {}
+
+
+def host_specs(base):
+    meminfo = meminfo_kib()
     gpu_rows = [r.split(", ") for r in sh("nvidia-smi --query-gpu=name,memory.total,driver_version,"
                                          "pcie.link.width.current,pcie.link.gen.max --format=csv,noheader,nounits").splitlines() if r]
     cpu = sh("grep -m1 'model name' /proc/cpuinfo").split(":", 1)[-1].strip() or platform.processor()
@@ -89,7 +107,8 @@ def host_specs(base):
         "vram_total_gib": round(sum(float(r[1]) for r in gpu_rows) / 1024, 1) if gpu_rows else 0,
         "gpu_pcie": " + ".join(f"x{r[3]} gen{r[4]}" for r in gpu_rows if len(r) > 4),
         "nvidia_driver": gpu_rows[0][2] if gpu_rows else "",
-        "os_kernel": f"{sh('. /etc/os-release && echo $PRETTY_NAME')} / {platform.release()}",
+        "os_kernel": (platform.platform() if os.name == "nt" else
+                      f"{sh('. /etc/os-release && echo $PRETTY_NAME')} / {platform.release()}"),
         "engine": "", "engine_version": "", "model": "", "model_file": "", "context_window": "",
         "kv_format": "", "drafting": "", "server_slots": ""}
     try:
@@ -106,7 +125,8 @@ def host_specs(base):
     # Engine settings: the running Strata engine's own command line, else the newest launch config.
     args = []
     for line in sh("ps -eo args").splitlines():
-        if " --serve" in line and "--pack" in line:
+        # Qwen3.8's engine takes --pack; a per-model engine (Qwen4's strata-q4-lite) takes --model
+        if " --serve" in line and ("--pack" in line or " --model " in line):
             args = line.split(); break
     if not args:
         confs = sorted(glob.glob(os.path.expanduser("~/.local/state/strata/launch/*.json")), key=os.path.getmtime)
@@ -125,6 +145,10 @@ def host_specs(base):
     spec["server_slots"] = opt.get("--parallel", opt.get("--slots", "1" if opt.get("--draft") == "dflash2" else ""))
     spec["model_file"] = os.path.basename(opt.get("--native", opt.get("--model", "")))
     spec["engine_args"] = " ".join(a for a in args[1:] if not a.startswith("/")) if args else ""
+    m = re.search(r"/components/shapes/([^/]+)/engine/([^/]+)/", args[0]) if args else None
+    if m:                                  # a per-model engine has its own version, not Control's
+        spec["engine_version"] = "; ".join(filter(None, [spec["engine_version"],
+                                                         f"{m.group(1)} engine {m.group(2).split('-')[0]}"]))
     return spec
 
 
@@ -138,8 +162,7 @@ class Sampler(threading.Thread):
     def run(self):
         while not self.stop:
             try:
-                with open("/proc/meminfo", encoding="utf-8") as f:
-                    m = {l.split(":")[0]: int(l.split()[1]) for l in f}
+                m = meminfo_kib()
                 self.ram = max(self.ram, (m["MemTotal"] - m["MemAvailable"]) / 1048576)
                 v = sh("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits").split()
                 self.vram = max(self.vram, sum(int(x) for x in v if x.isdigit()) / 1024)
@@ -148,10 +171,12 @@ class Sampler(threading.Thread):
             time.sleep(1)
 
 
-def chat(base, model, prompt, max_tokens, timeout):
-    """One streamed request. Returns dict(ttft_s, wall_s, content, reasoning, usage, finish)."""
-    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": True,
-            "max_tokens": max_tokens, "stream_options": {"include_usage": True}}
+def chat(base, model, prompt, max_tokens, timeout, extra=None, messages=None):
+    """One streamed request. Returns dict(ttft_s, wall_s, content, reasoning, usage, finish).
+    `extra`: request fields sent as given (sampling overrides such as presence_penalty); none by default,
+    so the server's own defaults apply. `messages` replaces the single user turn built from `prompt`."""
+    body = {"model": model, "messages": messages or [{"role": "user", "content": prompt}], "stream": True,
+            "max_tokens": max_tokens, "stream_options": {"include_usage": True}, **(extra or {})}
     req = urllib.request.Request(base + "/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     t0 = time.time(); first = None; content = []; reasoning = []; usage = {}; finish = None; deltas = 0
@@ -193,9 +218,13 @@ def extract_code(text, defines):
 
 
 RUNNER = r'''
-import json, resource, sys
-resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
-resource.setrlimit(resource.RLIMIT_CPU, (90, 90))
+import json, sys
+try:                                   # Linux/macOS: 4 GiB and 90 CPU-seconds; Windows has no resource
+    import resource                    # module, so there only the grader's wall-clock timeout applies
+    resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+    resource.setrlimit(resource.RLIMIT_CPU, (90, 90))
+except ImportError:
+    pass
 src = open(sys.argv[1], encoding="utf-8").read()
 tests = json.load(open(sys.argv[2], encoding="utf-8"))
 res = []
@@ -224,8 +253,8 @@ def grade(code, tests, prelude="", timeout=150):
             with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                 f.write(text)
         try:
-            p = subprocess.run([sys.executable, "-I", "runner.py", "solution.py", "tests.json"], cwd=d,
-                               capture_output=True, text=True, timeout=timeout)
+            p = subprocess.run([sys.executable, "-I", "-X", "utf8", "runner.py", "solution.py", "tests.json"], cwd=d,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
             out = json.loads(p.stdout.strip().splitlines()[-1])
         except subprocess.TimeoutExpired:
             return 0, len(tests), "grader timeout"
@@ -268,8 +297,19 @@ class Bench:
         row = {"suite": suite, "task": task_id, "difficulty": difficulty, "repeat": rep, "concurrency": conc}
         text = ""
         try:
-            r = chat(self.a.base_url, self.model, prompt, max_tokens or self.a.max_tokens, self.a.timeout)
+            msgs = start_messages(self.a, prompt)
+            r = chat(self.a.base_url, self.model, prompt, max_tokens or self.a.max_tokens, self.a.timeout,
+                     request_extra(self.a), messages=msgs)
             text = r["reasoning"] + "\n\n----- ANSWER -----\n\n" + r["content"]
+            if needs_recheck(self.a, r):
+                first = r
+                msgs = msgs + [{"role": "assistant", "content": r["content"], "reasoning_content": r["reasoning"]},
+                               {"role": "user", "content": RECHECK_PROMPT}]
+                r = chat(self.a.base_url, self.model, prompt, max_tokens or self.a.max_tokens, self.a.timeout,
+                         request_extra(self.a), messages=msgs)
+                text += ("\n\n----- RECHECK (first thinking %d chars) -----\n\n" % len(first["reasoning"])
+                         + r["reasoning"] + "\n\n----- ANSWER -----\n\n" + r["content"])
+                r = merge_recheck(first, r)
             code = extract_code(r["content"], defines)
             passed, total, err = grader(code) if grader else grade(code, tests, prelude)
             if r["finish"] not in (None, "stop"):
@@ -351,8 +391,14 @@ class Bench:
         self.lcb_man = man
         print(json.dumps({"lcb": {k: man[k] for k in ("release", "since", "dates", "manifest_sha256")},
                           "problems": len(man["ids"])}), flush=True)
+        ids = man["ids"]
+        if a.lcb_ids:
+            unknown = sorted(set(a.lcb_ids) - set(ids))
+            if unknown:
+                raise SystemExit(f"--lcb-ids not in the manifest: {', '.join(unknown)}")
+            ids = [q for q in ids if q in set(a.lcb_ids)]      # manifest order, a subset of the same problems
         for rep in range(1, a.lcb_repeat + 1):
-            for qid in man["ids"]:
+            for qid in ids:
                 row = rows[qid]
                 self.one("lcb", qid, row["difficulty"], lcb_suite.prompt(row),
                          "Solution" if row["starter_code"].strip() else "", None, rep=rep,
@@ -393,7 +439,7 @@ class Bench:
                        or [0])
         med = lambda xs: round(statistics.median(xs), 1) if xs else ""
         row = {"run_id": self.run_id, "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
-               "profile": self.a.profile, "notes": self.a.notes, **self.spec, "model": self.model,
+               "profile": self.a.profile, "notes": run_notes(self.a), **self.spec, "model": self.model,
                "max_tokens": self.a.max_tokens,
                "coding_pass": frac(cod) if cod else "",
                "coding_medium_pass": frac([r for r in cod if r["difficulty"] == "medium"]) if cod else "",
@@ -442,6 +488,74 @@ def compare(out_dir):
                                 for _, k in COMPARE_COLS) + " |")
 
 
+def run_notes(a):
+    """The --notes text plus what makes the row not a standard one: a partial LCB set, a sampling override."""
+    marks = [f"LCB subset of {len(a.lcb_ids)}" if getattr(a, "lcb_ids", None) else "",
+             f"presence_penalty {a.presence_penalty}" if getattr(a, "presence_penalty", None) is not None else "",
+             f"reasoning_effort {a.reasoning_effort}" if getattr(a, "reasoning_effort", None) else "",
+             "system prompt" if getattr(a, "system", None) else "",
+             f"request {json.dumps(a.request_json, sort_keys=True)}" if getattr(a, "request_json", None) else "",
+             f"recheck below {a.recheck_below} chars" if getattr(a, "recheck_below", 0) else ""]
+    return "; ".join(x for x in [a.notes, *marks] if x)
+
+
+def request_extra(a):
+    """Fields added to every request (sampling, thinking effort, --request-json); empty unless a flag asks (the
+    server's defaults otherwise). --request-json is applied last, so it wins over the single-field flags."""
+    out = {} if getattr(a, "presence_penalty", None) is None else {"presence_penalty": a.presence_penalty}
+    if getattr(a, "reasoning_effort", None):
+        out["reasoning_effort"] = a.reasoning_effort
+    out.update(getattr(a, "request_json", None) or {})
+    return out
+
+
+RECHECK_PROMPT = ("Before this answer is final, check it properly. Work through every sample input by hand with your "
+                  "code and compare with the expected output, then consider edge cases (smallest and largest inputs, "
+                  "duplicates, zeros, ties) and the time limit for the largest constraints. Fix anything wrong, and "
+                  "give the complete final solution in one code block.")
+
+
+def start_messages(a, prompt):
+    """The first request's messages: an optional --system turn, then the task."""
+    sys_text = getattr(a, "system", None)
+    return ([{"role": "system", "content": sys_text}] if sys_text else []) + [{"role": "user", "content": prompt}]
+
+
+def needs_recheck(a, r):
+    """--recheck-below N: a second, checking turn when the first answer thought for fewer than N characters."""
+    n = getattr(a, "recheck_below", 0) or 0
+    return n > 0 and len(r["reasoning"]) < n
+
+
+def merge_recheck(first, second):
+    """One result for a two-turn answer: the second turn's text, both turns' tokens and time."""
+    out = dict(second)
+    out["completion_tokens"] = (first["completion_tokens"] or 0) + (second["completion_tokens"] or 0)
+    out["wall_s"] = round(first["wall_s"] + second["wall_s"], 1)
+    out["ttft_s"] = first["ttft_s"]
+    out["reasoning"] = first["reasoning"] + second["reasoning"]
+    return out
+
+
+def json_object(v):
+    """--request-json: a JSON object, given inline or as @file."""
+    if v.startswith("@"):
+        with open(v[1:], encoding="utf-8") as f:
+            v = f.read()
+    obj = json.loads(v)
+    if not isinstance(obj, dict):
+        raise argparse.ArgumentTypeError("--request-json must be a JSON object")
+    return obj
+
+
+def text_arg(v):
+    """--system: the text, or @file."""
+    if v.startswith("@"):
+        with open(v[1:], encoding="utf-8") as f:
+            return f.read()
+    return v
+
+
 def ints(s):
     return [int(x) for x in s.split(",") if x.strip()]
 
@@ -466,6 +580,18 @@ def main(argv=None):
     ap.add_argument("--lcb-repeat", type=int, default=1)
     ap.add_argument("--lcb-seed", default="local-bench-1")
     ap.add_argument("--lcb-cache", default="~/.cache/local-bench/lcb")
+    ap.add_argument("--lcb-ids", type=lambda v: [x for x in v.split(",") if x], default=[],
+                    help="comma list: run only these problems of the manifest (a partial LCB row)")
+    ap.add_argument("--presence-penalty", type=float, default=None,
+                    help="send presence_penalty on every request (default: send none, the server's default)")
+    ap.add_argument("--reasoning-effort", default=None,
+                    help="send reasoning_effort on every request, e.g. low/high/xhigh (default: send none, the server's level)")
+    ap.add_argument("--system", type=text_arg, default=None,
+                    help="a system message before every task (text, or @file)")
+    ap.add_argument("--request-json", type=json_object, default=None,
+                    help="JSON object merged into every request last (text, or @file), e.g. logit_bias, reasoning_budget_tokens")
+    ap.add_argument("--recheck-below", type=int, default=0,
+                    help="send a second checking turn when the first answer's thinking is shorter than this many characters")
     ap.add_argument("--compare", action="store_true", help="print the summary table of every run in --out and exit")
     a = ap.parse_args(argv)
     a.base_url = a.base_url.rstrip("/")

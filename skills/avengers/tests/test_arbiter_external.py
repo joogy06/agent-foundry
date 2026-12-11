@@ -242,7 +242,7 @@ def _modelled(provider, adversarial, model):
 
 def test_a_declared_arbiter_is_honoured_over_the_selection_algorithm():
     seats = [_modelled("claude", True, MAIN), _modelled("codex", False, "gpt-5.6-sol"),
-             _modelled("agy", False, "gemini-4-argon-medium")]
+             _modelled("agy", False, "gemini-4-hydrogen-medium")]
     # CONTROL: undeclared, the algorithm excludes the adversarial claude and lands on codex (agy is
     # barred from a healthy session's arbiter since amendment 3; it was agy on prior 2 > codex 1)
     assert convene.resolve_arbiter({}, seats, is_ratification=False)["provider"] == "codex"
@@ -256,7 +256,7 @@ def test_a_declared_arbiter_is_honoured_over_the_selection_algorithm():
 
 
 def test_a_declared_arbiter_on_a_provider_no_seat_used_takes_the_clean_path():
-    seats = [_modelled("codex", True, "gpt-5.6-sol"), _modelled("agy", False, "gemini-4-argon-medium"),
+    seats = [_modelled("codex", True, "gpt-5.6-sol"), _modelled("agy", False, "gemini-4-hydrogen-medium"),
              _modelled("codex", False, "gpt-5.6-sol")]
     arb = convene.resolve_arbiter(_DECLARED_OPUS, seats, is_ratification=True)
     assert (arb["provider"], arb["path"], arb["fallback_arbiter_residual"], arb["selection"]) == (
@@ -275,7 +275,7 @@ def test_a_declared_arbiter_needs_materialised_seat_models():
 def test_a_declared_arbiter_sharing_a_seat_model_is_refused_even_when_the_provider_rule_would_allow_it():
     # a support-tier arbiter over a support-tier NON-adversarial claude seat: the provider rule never looked at models
     seats = [_modelled("codex", True, "gpt-5.6-sol"), _modelled("claude", False, SUPPORT),
-             _modelled("agy", False, "gemini-4-argon-medium")]
+             _modelled("agy", False, "gemini-4-hydrogen-medium")]
     assert convene.resolve_arbiter({}, seats, is_ratification=False)["provider"] == "claude"   # CONTROL: allowed
     with pytest.raises(convene.ConveneError) as e:
         convene.resolve_arbiter(_DECLARED_OPUS, seats, is_ratification=False)

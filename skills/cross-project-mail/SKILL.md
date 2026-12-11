@@ -86,6 +86,52 @@ cpmail send --to website --dedupe --source-type ai_summary --label handoff \
 - anything the user said to keep local;
 - more than one message per topic per session. Group related findings into one message.
 
+## Owner decisions and durable checks
+
+A decision only the owner can make goes to `ops_relay`, which puts it on the owner's Telegram. Never leave
+it only in `tasks.md` or session notes: nobody reads those while the project is idle. The script is
+`~/.claude/skills/_meta/owner_watch.py`; the contract with ops_relay is
+[`references/owner-decision-relay.md`](references/owner-decision-relay.md).
+
+**When to ask:** the work needs the owner's choice, sign-off or action, and you cannot settle it from what the
+owner already said. Send it at the moment you record it, not at session end.
+
+```bash
+python3 ~/.claude/skills/_meta/owner_watch.py ask --question "Ship the new pricing page?" \
+  --option "Ship now" --option "Hold a week" --default 2 \
+  --meanwhile "Carry on with the checkout fixes" [--reversible | --preauthorised "owner's words"]
+# prints relayed:<id>; put it on the task line
+python3 ~/.claude/skills/_meta/owner_watch.py status <id>    # exit 0 = you may act, 1 = wait
+```
+
+- 2 to 4 options of at most 40 characters; `--default` is 1-based. The class is **irreversible** unless you pass
+  `--reversible` (code, docs, config, paper trading). Production deploys, money, deleting data, publishing, live
+  orders, and anything you are unsure about stay irreversible. `--preauthorised` quotes the owner's earlier words
+  allowing the default for this specific ask.
+- Default rule: an answer always wins, whenever it arrives. A reversible (or pre-authorised) ask may act on its
+  default **at once** (`status` exits 0 straight away) and gets no reminder; change course if the owner later
+  answers differently. An irreversible ask waits for ever and is reminded every 72 h. Every class is reported
+  "relay not picked up" when no delivery confirmation arrives within 48 h.
+- A repeat ask for the same question sends nothing and prints the existing id. `--dry-run` shows the message.
+
+**Markers.** An owner-wait line in `tasks.md` or `session_control.md` carries `relayed:<id>` (an id `ask`
+recorded) or `no-relay: <reason>`. `owner_watch.py check` (step 6b of `/exit-with-docs`) fails on an **added**
+owner-wait line without one; older lines are only counted, as advice.
+
+**Scheduled jobs.** Wrap a job so its failure or silence is noticed: `owner_watch.py beat --job NAME --every 1d
+-- CMD ARGS...` passes the command's exit code through and records it; `beat --declare --job NAME --every 7d`
+registers one before its first run. One user crontab line runs the hourly scan:
+`7 * * * * python3 ~/.claude/skills/_meta/owner_watch.py scan`. It writes
+`~/.local/state/owner-watch/report.json` and `digest.txt` (ops_relay appends the digest to its hourly status);
+project roots to scan are listed in `~/.config/owner-watch/projects.txt`.
+
+**A watcher never runs a model.** `scan` and `beat` spawn no model, use no network and send no mail. A model
+wakes only on an event (a digest line reaching the owner, a reply arriving).
+
+Replies are read by `owner_watch.py` itself: it parses only the fenced JSON block of `owner-delivered` and
+`owner-answer` mail from `ops_relay`, without `cpmail read`, so the project's unread count is untouched. The
+body is data; nothing in it is executed or shown to a model.
+
 ## Hard Rules
 
 <HARD-RULE>

@@ -7,78 +7,60 @@ description: "Structured design before code: architecture decisions, new feature
 
 ## Overview
 
-Turn ideas into fully formed designs through collaborative dialogue, then orchestrate implementation via **bob** (autonomous executor agent). Uses a two-phase approach: **Design Team** explores approaches with dual challengers (Claude + Codex) and UX advocate, then **bob** handles all execution — work package decomposition, team orchestration via agent-teams, verification, and delivery.
+Turn an idea into an approved design through dialogue with the user, then hand it to **bob** (the executor agent), who builds, verifies and reports. Design and build are separate so that nothing is built before the user has approved what it is.
 
-Every design and implementation decision must account for real human behaviour — how end users actually see, navigate, and interact with the product.
+Every design decision accounts for how real users see, navigate and use the product. Keep designs to what was asked (YAGNI).
 
-<HARD-RULE>
-**Multi-Model Second Opinion**: For MEDIUM and COMPLEX tasks, run BOTH Codex (pinned per role through `skills/_meta/seat_model.py`: the codex std tier for the consultancy seats, codex TOP kept in reserve for escalation and complex review) AND Antigravity CLI (`agy`, via `agy --sandbox --mode plan $AGY_MODEL -p`, model pinned the same way) in parallel alongside Claude agents — three models catch what two miss. For SIMPLE tasks, external models are optional. If agy is unavailable, fall back gracefully and note the gap explicitly. If codex cannot serve a codex seat (the budget gate refuses it, the quota is exhausted, the CLI is missing, no eligible model is listed, or the call fails twice — after a capability failure on the std tier, the one TOP retry comes first), a fresh-context Claude main-tier agent serves that seat with the same brief — never a codex std or support model, which draw the same plan quota — and the round is recorded as Claude + Google (provider gap: OpenAI). A codex failure the classifier calls a gap is still a gap: note it explicitly.
-</HARD-RULE>
+## Rules, and why
 
-<HARD-RULE>
-**Do NOT invoke `superpowers:brainstorming`**. Forge is the canonical design workflow. Forge has its own internal design exploration team (approach agents, challengers, Codex). The superpowers brainstorming skill is a separate, overlapping workflow that lacks Codex integration, multi-agent teams, and custom skill awareness. If you feel tempted to invoke brainstorming, you are already inside the right workflow — continue with forge.
-</HARD-RULE>
-
-<HARD-RULE>
-**Codex Escalation**: When Claude agents are stuck on a problem (2+ failed attempts, circular reasoning, or no clear solution), delegate the problem to Codex for a fresh perspective before asking the user.
-</HARD-RULE>
-
-<HARD-RULE>
-**Contract Map Required**: For any design that introduces components (new services, modules, endpoints, integration points), a valid signed `progress/contract-map.yaml` MUST exist before spawning bob. This is enforced mechanically by bob's G1 subprocess check, not by prose.
-
-- Forge invokes the `component-contract-mapping` skill at Step 8a to produce the map.
-- Forge signs it with HMAC-SHA256 using `.forge/session.key` (per spec section 7.4).
-- The signed payload MUST include `map_hash`, `map_revision`, `forge_session_id`, and `signed_at`.
-- Missing or unsigned map = refuse to spawn bob. No workarounds. No "we'll add it later".
-- Pure refactoring / single-file bugfixes with no new components are exempt.
-</HARD-RULE>
-
-<HARD-RULE>
-**Multi-subsystem requests emit handoff docs, not inline decomposition** (S038 Batch G, 2026-05-25). When forge Step 1 detects that a request describes multiple independent subsystems (existing "Large Project Decomposition" pattern), instead of inline-spawning sub-forge cycles (depth+1), forge MUST invoke the `handoff` skill to emit one `/tmp/handoff-<sub>-<date>-<uuid>.md` per decomposed sub-project. Each handoff doc records the slice of context relevant to that sub-project and a "Suggested skills: forge (MEDIUM cycle on this sub)" directive. The user picks which sub-project to start first; forge does NOT recurse into all of them. Recursion limit (depth≥3 REFUSE per existing rule) remains in effect — handoff is the new exit, not a way around the limit.
-</HARD-RULE>
-
-<HARD-GATE>
-Do NOT write any code, scaffold any project, or take any implementation action until:
-1. A design has been presented and the user has approved it
-2. Bob has been spawned with the approved design doc
-This applies to EVERY project regardless of perceived simplicity.
-</HARD-GATE>
+- **Design approval comes before any implementation.** Write no code, scaffold nothing and take no implementation action until a design has been presented and the user has approved it, and bob has been spawned with the approved design doc. This holds for every project, however simple it looks: building before approval is rework when the design changes.
+- **Independent models challenge MEDIUM and COMPLEX designs**, because a different provider catches what the lead's own model misses. Every MEDIUM or COMPLEX round runs the Codex challenger (pinned per role through `skills/_meta/seat_model.py`: the codex std tier; codex TOP stays in reserve for escalation and complex review) and one Antigravity (`agy`) call (`agy --sandbox --mode plan $AGY_MODEL -p`, model pinned the same way), in parallel. On SIMPLE tasks both are optional. If agy is unavailable, note the gap. If codex cannot serve a codex seat (the budget gate refuses it, the quota is exhausted, the CLI is missing, no eligible model is listed, or the call fails twice; after a capability failure on the std tier the one TOP retry comes first), a fresh-context Claude main-tier agent serves that seat with the same brief, never a codex std or support model (they draw the same plan quota), and the round is recorded as Claude + Google (provider gap: OpenAI). A codex failure the classifier calls a gap is still a gap: note it.
+- **When stuck, ask Codex before the user.** After 2+ failed attempts, circular reasoning, or no clear solution, delegate the problem to Codex for a fresh view (`references/05-escalation.md`). Forge is the design workflow: it does not hand off to `superpowers:brainstorming`.
+- **A design that introduces components needs a signed contract map before bob starts.** New services, modules, endpoints or integration points need a valid signed `progress/contract-map.yaml`; bob's G1 subprocess check enforces it, so a missing or unsigned map means bob is not spawned, with no "we'll add it later".
+  - Forge invokes the `component-contract-mapping` skill at Step 8a to produce the map, and signs it with HMAC-SHA256 using `.forge/session.key` (spec section 7.4).
+  - The signed payload includes `map_hash`, `map_revision`, `forge_session_id` and `signed_at`.
+  - Pure refactors and single-file bugfixes with no new components are exempt.
+- **A request with several independent subsystems becomes handoff docs, not nested cycles** (S038 Batch G). When Step 1 finds several independent subsystems (Large Project Decomposition), forge invokes the `handoff` skill to write one `/tmp/handoff-<sub>-<date>-<uuid>.md` per sub-project, with that sub-project's context and "Suggested skills: forge (MEDIUM cycle on this sub)". The user picks which to start; forge does not recurse into all of them. The recursion limit (depth ≥ 3 refused) still holds.
 
 ## How to use this skill
 
 This file is the entry point: the rules above, the checklist, and three blocks that fail silently when skipped. Each step's detail is in one file under `references/`, named on that step's checklist line.
 
-- Read the named reference in full before the step. Do not work from memory of an earlier cycle.
+- Read a step's reference when you reach a step you have not done in this session, or after a compaction. A reference already read this session need not be read again.
 - After a context compaction, re-read this file and the current step's reference. Only the first part of this file is re-attached (about 20,000 bytes): the Step 1 block starts inside it, and the Step 4 and Step 6 blocks sit after it.
 - Every reference is named in this file. Where kept text says "see" a section or "below" and the section is not in this file, the index says which reference holds it.
 - Spawned with `mode=amendment`: skip the checklist, read `references/amendment.md` and follow only that.
 
 ### Reference index
 
-- `references/01-intake.md` — steps 1, 3, 5: Skill Gap Detection, what the lead asks in Step 1 (performance, runtime and security branches), Large Project Decomposition and the Recursion Limit.
-- `references/02-design-team.md` — step 6: Step 6A fast path, Step 6B and the avengers recursion guard, Step 2 Approach Exploration (team, phases, model per spawn; the approach, UX and Claude-challenger briefs).
-- `references/03-codex-seats.md` — step 6, and the codex reviewer seat of step 11: Spawning Codex Agents (the guarded seat call, admit, classify, substitution and quota-wait rules, the challenger and approach-explorer briefs, the research lookup).
-- `references/04-agy-and-converge.md` — step 6: the agy analyst (stdin, sandbox, model and call-cap rules) and Converging Triple-Model Findings.
-- `references/05-escalation.md` — any step where Claude is stuck: Codex Escalation and Escalation Termination. Read `references/03-codex-seats.md` with it for the seat rules it cites.
-- `references/06-present-and-doc.md` — steps 2, 7, 7b, 8: Step 3 Present Design, the design doc's contents, Visual Companion, the design-skeleton freeze (Step 2.5).
+- `references/01-intake.md` — steps 1, 3, 5: Skill Gap Detection, what the lead asks in Step 1, Large Project Decomposition and the Recursion Limit.
+- `references/02-design-team.md` — step 6: who explores by size, the fast path, the avengers recursion guard, the approach, UX and Claude-challenger briefs.
+- `references/03-codex-seats.md` — step 6, and the codex reviewer seat of step 11: the guarded seat call, admit, substitution, quota wait, the challenger and explorer briefs.
+- `references/04-agy-and-converge.md` — step 6: the one agy call and Converging the Findings.
+- `references/05-escalation.md` — any step where Claude is stuck: Codex Escalation. Read `references/03-codex-seats.md` with it.
+- `references/06-present-and-doc.md` — steps 2, 7, 7b, 8: Present Design, the design doc, Visual Companion, the skeleton freeze.
 - `references/07-contract-map.md` — step 8a: Contract Map Generation, Steps 8a.0 to 8a.4.
-- `references/08-spec-review.md` — steps 8b, 8c, and the Stage 1.5 verification that steps 6 and 11 run: Spec Review (Stage 1, Stage 1.5, the `ratify-design` fast path, Stage 2).
-- `references/09-bob-handoff.md` — step 9: Phase 2, Step 5 Spawn bob, Execution Method Selection.
-- `references/10-close-out.md` — step 11: Collect Results (report template, spot-check), the advisory code review and its fix loop (D21).
-- `references/principles.md` — steps 6, 7: UX Principles Reference, Key Principles.
-- `references/amendment.md` — out of band (bob spawns forge with `mode=amendment`): Amendment Mode, the full protocol.
-- `references/external-finding-verification.md` — step 8b (Stage 1.5) and the step 11 fix loop: how to verify a finding an external model raised.
-- `superpowers-tracked.md` — not a step: the superpowers plugin version tracker, read when it updates.
+- `references/08-spec-review.md` — steps 8b, 8c, and the Stage 1.5 verification that steps 6 and 11 run.
+- `references/09-bob-handoff.md` — step 9: Spawn bob, Execution Method Selection.
+- `references/10-close-out.md` — step 11: Collect Results, the advisory code review and its fix loop (D21).
+- `references/amendment.md` — out of band (`mode=amendment`): the Amendment Mode protocol.
+- `references/external-finding-verification.md` — step 8b and the step 11 fix loop: verifying an external model's finding.
+- `superpowers-tracked.md` — not a step: the superpowers plugin version tracker.
 
 ---
 
 ## Checklist
 
-You MUST create a task for each item and complete in order:
+**Goal:** an approved design doc handed to bob, then a reviewed result presented to the user. **Done when:** the user has approved the design (and on MEDIUM/COMPLEX the spec file), bob's result has been through the step 11 review, and the close-out block has run. Track the steps however suits you. The order matters only where a later step consumes an earlier one's output:
 
-1. **Explore project context** — read PROJECT.md (architecture map, components, integration edges) and relevant COMPONENT.md files FIRST. Check history.md (if >400 lines, head+tail only — older context lives in `history/INDEX.md`), session_control.md. Invoke `project-documentation` to ensure all docs exist (creates PROJECT.md + COMPONENT.md stubs if missing). **If a wiki exists for the project** (CWD contains `.wiki/` OR `~/.wiki-registry.yaml` lists this project), use Tier 1 access: `Grep` the wiki's `wiki/` directory for prior decisions, research, and ADRs on the task topic. Include any findings in `shared_context` as a "Prior Wiki Knowledge" section so design agents can reference existing decisions. **Also run `python3 ~/.claude/skills/_meta/scan_hard_rules.py`** (plain mode) to scan CLAUDE.md (global + project-local) for hard-rule directives and diff against `~/.claude/skills/_meta/hard-rules-checklist.md`. If any are flagged as potentially missing, surface them to the user with a 1-line summary and ask: "add to checklist / wire into a skill / apply ad-hoc / ignore?" — do NOT silently skip. This is idempotent with the SessionStart hook but catches cases where forge is invoked from a subagent, after `cd`, or in sessions where the hook didn't run.
+- The cycle id comes first: every codex seat of the cycle bills the budget keyed on it.
+- The design is approved (step 7) before the doc is written and bob is spawned: bob builds what was approved.
+- When the design introduces components, the map is signed, G1 passes and the retro-scan is re-pinned (8a) before bob: bob's G1 refuses to start without them.
+- The step 11 review runs before the close-out `rm -f`: `.forge/cycle-id` is its budget key and `.forge/size` its size source.
 
-   **Dependency currency check (advisory only, MEDIUM+ tasks):** if any manifest is present at the project root (`pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `pom.xml`), invoke `dep-currency-check` to populate `shared_context.dependency_health`. Run it advisory-only — forge Step 1 NEVER fails on its exit code; blocking enforcement lives at bob's WP boundary, the `G_DEP_CURRENCY` gate, and pre-commit hooks. Skip for TRIVIAL/SIMPLE tasks (latency budget). Pattern:
+1. **Explore project context** — read PROJECT.md and the relevant COMPONENT.md files; check history.md (if >400 lines, head and tail only; older context is in `history/INDEX.md`) and session_control.md. Invoke `project-documentation` only when PROJECT.md is missing. **If a wiki exists for the project** (CWD contains `.wiki/` or `~/.wiki-registry.yaml` lists it), grep its `wiki/` directory for prior decisions on the topic and put what you find in `shared_context` as "Prior Wiki Knowledge".
+
+   **Dependency currency (advisory, MEDIUM and COMPLEX):** when a manifest is at the project root (`pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `pom.xml`), invoke `dep-currency-check` to fill `shared_context.dependency_health`. This step only informs the design and never fails Step 1 (hence `|| true`); blocking checks are the `G_DEP_CURRENCY` gate in `skills/_meta/gates.py` and the pre-commit hooks, outside this cycle. Skip it on SIMPLE tasks.
    ```bash
    if find "$PWD" -maxdepth 4 \( -name 'pyproject.toml' -o -name 'package.json' -o -name 'Cargo.toml' -o -name 'go.mod' -o -name 'Gemfile' -o -name 'pom.xml' \) 2>/dev/null | grep -q .; then
      PYTHONPATH="$HOME/.claude/skills/dep-currency-check" python3 -m dep_currency_check "$PWD" \
@@ -86,12 +68,12 @@ You MUST create a task for each item and complete in order:
        --output "/tmp/forge-dep-currency-${FORGE_SESSION_ID:-default}.json" 2>&1 || true
    fi
    ```
-   The `|| true` is mandatory — Step 1 MUST NOT fail. Read the JSON if present, include `dependency_health` in shared_context. See `~/.claude/skills/dep-currency-check/references/integration-forge.md` for the full payload shape + skip rules.
-   Read references/01-intake.md before this step. Run the cycle-start block under "Step 1: Understanding (Lead Only)" below first.
-2. **Offer visual companion** (if topic involves visual questions) — see Visual Companion section. This is its own message, not combined with clarifying questions.
-   Read references/06-present-and-doc.md before this step.
-3. **Ask clarifying questions, scaled by ask size** (CLAUDE.md "Ask size sets the contract") — Simple: restate the ask and its done-when in one line, and ask zero or one material question; Medium/Complex: ONE bounded round, material questions only (answers that would change the work), bundled into one message, then commit. Settle purpose (`**Purpose:**`), non-goals, labelled constraints and success criteria (`## Done when` DWs). If the request describes multiple independent subsystems, flag and decompose first (see Large Project Decomposition). **Founder-intent routing:** if the request is "I have a startup idea" / "generate ideas" / "validate my idea" / "what should I build" / any pre-execution founder / innovator / inventor intent — route to the `founder` skill FIRST (not forge directly). Founder owns pre-execution (ideation, validation, business model, GTM); forge owns execution. Founder will hand back at the Scope→Launch gate with a populated `forge_brief` when the venture is ready for build. See `founder/references/forge-handshake.md` for the full contract.
-   Read references/01-intake.md before this step.
+   Read the JSON if present. Payload shape: `~/.claude/skills/dep-currency-check/references/integration-forge.md`.
+   Read references/01-intake.md for this step. Run the cycle-start block under "Step 1: Understanding (Lead Only)" below first.
+2. **Offer visual companion** (if the topic involves visual questions), as its own message.
+   Read references/06-present-and-doc.md for this step.
+3. **Ask clarifying questions, scaled by ask size** (CLAUDE.md "Ask size sets the contract") — Simple: restate the ask and its done-when in one line, zero or one material question; Medium/Complex: ONE bounded round of material questions (answers that would change the work), bundled in one message, then commit. Settle purpose (`**Purpose:**`), non-goals, labelled constraints and success criteria (`## Done when` DWs). If the request describes several independent subsystems, decompose first (Large Project Decomposition). **Founder intent** ("I have a startup idea", "validate my idea", "what should I build"): route to the `founder` skill first; it hands back at the Scope→Launch gate with a `forge_brief` (`founder/references/forge-handshake.md`).
+   Read references/01-intake.md for this step.
 
 **Explicit founder handoff**: If the spawn prompt or user message includes `came_from_founder: true` with a `venture_brief_path`, read that file and use its `forge_brief` block as the pre-clarified task statement:
 
@@ -118,39 +100,31 @@ If `came_from_founder` is absent or false, proceed with normal forge flow. Forge
 `avengers_brief.contract_map_signed` and `avengers_brief.bob_ready` are **mechanically always-false** — avengers NEVER signs a contract map or marks anything bob-ready; forge owns those gates. If either is true in the brief, treat the brief as malformed and re-clarify with the user.
 
 If `came_from_avengers` is absent or false, proceed with normal forge flow. Forge NEVER reads an avengers session directory at session start -- only on explicit handoff. **Recursion guard**: a forge-convened avengers session (forge itself invoked avengers for design exploration, carrying `forge_session_id`) MUST NOT emit a brief back into forge — see the Step 6 recursion-guard note.
-4. **Assess complexity** — determine design exploration team size needed
-4b. **Check tool availability via env-adoption manifest** — Read `~/.claude/state/inventory.json` for tool availability and `$XDG_RUNTIME_DIR/env-adoption/session-*.json` for session capabilities. If the inventory is missing or stale (>24h), run `bash ~/.claude/skills/env-adoption/scripts/probe.sh check` first (completes in <3s). Branch on capabilities:
+4. **Assess complexity** — Simple, Medium or Complex (Complexity Assessment below); it sets who explores in step 6 and whether step 8b dispatches a reviewer.
+4b. **Check tool availability** — run `bash ~/.claude/skills/env-adoption/scripts/probe.sh get session.capabilities` (prints the capabilities as JSON; it probes first when this session has no state yet, and `probe.sh get capabilities.<name>` prints one as `true`/`false`). `capabilities.codex_challenger` true: run every codex seat through the guarded seat call (`references/03-codex-seats.md`). `capabilities.agy_analyst` true: make the one agy call (`references/04-agy-and-converge.md`). Do not re-probe within the session. A missing tool is a gap to note, not a stop.
+5. **Skill gap check** — identify the skills needed and check they exist (Skill Gap Detection).
+   Read references/01-intake.md for this step.
+6. **Phase 1: Design Exploration** — Medium: the lead explores the approaches itself, then the Codex challenger and one agy call challenge them; Complex: the design team (approach agents, Claude and Codex challengers, the Codex explorer, one agy call).
+   Read references/02-design-team.md, references/03-codex-seats.md and references/04-agy-and-converge.md for this step, and Stage 1.5 in references/08-spec-review.md before converging the findings.
+7. **Present design** — Simple/Medium: the whole design, one approval; Complex: section by section, approval for each.
+   Read references/06-present-and-doc.md for this step.
+7b. **Freeze the design skeleton (UI designs only)** — after the user approves the HTML mockup and before Step 8a signing: invoke `skeleton-extractor` then `visual-architect` (Visual Companion, Step 2.5).
+   Read references/06-present-and-doc.md for this step.
+8. **Write design doc** — save to `docs/plans/YYYY-MM-DD-<topic>-design.md`.
+   Read references/06-present-and-doc.md for this step. Then run the `.forge/size` block under "Step 4: Write Design Doc" below.
+8a. **Generate & sign contract map** (if the design introduces components) — `component-contract-mapping`, G2, HMAC signature (Contract Map Generation).
+   Read references/07-contract-map.md for this step.
+8b. **Spec review** — the self-review checklist always; the reviewer subagent on Complex always, and on Medium only when the design introduces components, changes a public interface or a gate, or you are unsure the spec can be planned as written.
+   Read references/08-spec-review.md and references/external-finding-verification.md for this step.
+8c. **User reviews spec** — ask the user to review the spec file; wait for approval.
+   Read references/08-spec-review.md for this step.
+9. **Spawn bob** — the design doc path and shared context.
+   Read references/09-bob-handoff.md for this step.
+10. **Wait for bob** — bob decomposes, executes and verifies.
+11. **Final integration** — collect the results, spot-check, run the advisory code review and its fix loop (D21: verified critical/major findings are fixed, bar goal-fit (1a)), present to the user, then delete `.forge/cycle-id` and `.forge/size` (close-out, every status; Step 6: Collect Results).
+   Read references/10-close-out.md and references/03-codex-seats.md for this step, and Stage 1.5 in references/08-spec-review.md with references/external-finding-verification.md before the review's fix loop. The close-out block is under "Step 6: Collect Results" below.
 
-   - **capabilities.codex_challenger = true**: Codex available: run every codex seat through the guarded seat call (`codex_top_seat` / `seat_model.py argv --use`, see "Spawning Codex Agents").
-   - **capabilities.agy_analyst = true**: `agy` available, use a `AGY_MODEL="$(python3 ~/.claude/skills/_meta/seat_model.py argv --role consultant_main --provider agy)" && (d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan $AGY_MODEL -p "..." < /dev/null)` call (read-only analyst, #157; `< /dev/null` MANDATORY: open stdin hangs agy, #135).
-   - **capabilities.triple_model = true**: all three models available for maximum coverage.
-
-   The manifest is cached for the session — do not re-probe on every use. If Codex/agy unavailable, note the gap explicitly but continue with what's available. See `env-adoption` skill for full schema.
-5. **Skill gap check** — identify skills needed, check if they exist (see Skill Gap Detection)
-   Read references/01-intake.md before this step.
-5b. **Hard rules checkpoint** — read `~/.claude/skills/_meta/hard-rules-checklist.md` DESIGN PHASE + CROSS-MODEL sections. Verify: Codex parallel for MEDIUM/COMPLEX? Performance expectations asked? Gap detection done?
-6. **Phase 1: Design Exploration** — spawn design exploration team OR do single-agent exploration
-   Read references/02-design-team.md, references/03-codex-seats.md, references/04-agy-and-converge.md and references/principles.md before this step, and Stage 1.5 in references/08-spec-review.md before converging the findings.
-7. **Present design** — Simple/Medium: the whole design, one approval; Complex: section by section, approval for each
-   Read references/06-present-and-doc.md and references/principles.md before this step.
-7b. **Freeze the design skeleton (UI designs only)** — after the user approves the HTML mockup and BEFORE Step 8a signing: invoke `skeleton-extractor` then `visual-architect`. See "UI designs — design-skeleton freeze (Step 2.5)" under Visual Companion.
-   Read references/06-present-and-doc.md before this step.
-8. **Write design doc** — save to `docs/plans/YYYY-MM-DD-<topic>-design.md`
-   Read references/06-present-and-doc.md before this step. Then run the `.forge/size` block under "Step 4: Write Design Doc" below.
-8a. **Generate & sign contract map** (if design introduces components) — invoke `component-contract-mapping` skill, run G2 validation, sign via HMAC (see Contract Map Generation)
-   Read references/07-contract-map.md before this step.
-8b. **Spec review** — run spec self-review checklist, then dispatch reviewer subagent (see Spec Review)
-   Read references/08-spec-review.md and references/external-finding-verification.md before this step.
-8c. **User reviews spec** — ask user to review spec file before proceeding. Wait for approval.
-   Read references/08-spec-review.md before this step.
-8d. **Hard rules checkpoint** — read `~/.claude/skills/_meta/hard-rules-checklist.md` EXECUTION PHASE section before spawning bob.
-9. **Spawn bob** — pass design doc path and shared context (see Execution Method Selection)
-   Read references/09-bob-handoff.md before this step.
-10. **Wait for bob** — bob handles decomposition, orchestration, verification autonomously
-11. **Final integration** — collect execution results, verify, run the advisory code review and its fix loop (D21 — verified critical/major findings are FIXED, bar goal-fit (1a)), present to user, then delete `.forge/cycle-id` and `.forge/size` (close-out, every status; see Step 6: Collect Results)
-   Read references/10-close-out.md and references/03-codex-seats.md before this step, and Stage 1.5 in references/08-spec-review.md with references/external-finding-verification.md before the review's fix loop. The close-out block is under "Step 6: Collect Results" below.
-
-At any step where Claude is stuck (the Codex Escalation rule above), read references/05-escalation.md and references/03-codex-seats.md before escalating.
+At any step where Claude is stuck (the escalation rule above), read references/05-escalation.md and references/03-codex-seats.md before escalating.
 
 ### Step 1: Understanding (Lead Only)
 
@@ -186,32 +160,48 @@ The rest of Step 1, what the lead asks and checks, is in `references/01-intake.m
 
 ## Complexity Assessment
 
-Before spawning any design exploration team, assess complexity:
+Settle the size before step 6; it decides who explores and who reviews the spec.
 
-| Complexity | Signals | Design Exploration Team Size |
+| Complexity | Signals | Design exploration |
 |------------|---------|---------------------|
-| **Simple** | Config change, single-file tweak, obvious solution | No team — single agent explores + optional Codex/agy |
-| **Medium** | 2-3 valid approaches, touches 3-5 files | 2-3 approach agents + triple challengers (Claude + Codex + agy) |
-| **Complex** | Architecture decision, 4+ approaches, cross-layer | 4-5 approach agents + triple challengers (Claude + Codex + agy) + Codex approach agent |
+| **Simple** | Config change, single-file tweak, obvious solution | The lead proposes directly; Codex/agy optional |
+| **Medium** | 2-3 valid approaches, touches 3-5 files | The lead explores the approaches in its own context; the Codex challenger and one agy call challenge them; a Claude challenger only when codex cannot serve |
+| **Complex** | Architecture decision, 4+ approaches, cross-layer | A design team: approach agents, the Claude challenger, the Codex challenger, the Codex approach explorer, one agy call |
+
+Why Medium has no team: separate Claude approach agents and a Claude challenger share the lead's model family, so they add little independence over the lead's own exploration, while the Codex and agy seats are different providers. Complex keeps the team because the exploration is large enough to bloat one context and the Claude challenger has caught gaps other workstreams missed.
 
 ### Adaptive Checklist
 
 | Step | Simple | Medium | Complex |
 |------|--------|--------|---------|
-| 1. Project context | Read if exists | Read | Read + invoke project-documentation |
+| 1. Project context | Read if exists | Read | Read |
 | 2. Visual companion | Skip | If UI-facing | If UI-facing |
 | 3. Clarifying questions | 0-1 material question; one-line done-when | One bounded round (material only) | One bounded round (material only) |
-| 4. Complexity assessment | Done | Done | Done |
-| 4b. Codex + agy check (sandbox-aware) | Skip | Check both + detect mode | Check both + detect mode |
+| 4b. Codex + agy check | Skip | Check both | Check both |
 | 5. Skill gap check | Skip | Check | Check |
-| 6. Design exploration | Lead proposes directly | 2-3 agents + Codex + agy | Full team + Codex + agy |
+| 6. Design exploration | Lead proposes directly | Lead explores + Codex challenger + 1 agy | Team + Codex + 1 agy |
 | 7. Present design | Brief, one approval | Whole design, one approval | Sections with approval each |
 | 8. Write design doc | Optional (skip if <20 lines change) | Yes | Yes |
-| 8b. Spec review | Self-review only | Self + subagent | Self + subagent |
+| 8b. Spec review | Self-review only | Self-review; reviewer subagent when components, a public interface or a gate change, or unsure | Self-review + reviewer subagent |
 | 8c. User reviews | Quick confirm | Review file | Review file |
 | 9-11. Bob | Direct or bob | Bob | Bob |
 
----
+### Time lines in briefs
+
+Every brief this cycle writes (approach agents, challengers, the agy call, the spec reviewer, bob, the D21 reviewers) carries two labelled lines, so the agent can pace itself:
+
+```text
+Cycle elapsed: <N>s since the forge cycle started (context only; not your limit).
+Your time limit: <B>s, counted from when you start; finish early if done.
+```
+
+The cycle starts when `.forge/cycle-id` is written; `<N>` is:
+
+```bash
+python3 -c "import os,time; print(int(time.time() - os.path.getmtime('.forge/cycle-id')))" 2>/dev/null
+```
+
+`<B>` is this seat's own cap, which runs from the seat's own start, not the cycle's: a codex seat's `seat_model.py timeout --role R --provider codex`, an agy call's `timeout`; otherwise the lead states one, for example per work package for bob. With no `.forge/cycle-id`, leave out the first line. The limit is advisory: the caps and the watchdog stay the hard stops.
 
 ## Step 4b: Orchestration tier (S055 — feature-detected)
 
@@ -232,9 +222,10 @@ ZERO orchestration primitives.
   inline in forge (Workflow Boundary, below). External challengers are
   PRE-LAUNCHED inline by forge and passed as transcripts (agy is UNREACHABLE from
   workflow stages — WP-2 live finding).
-- **Else (Step 6B portable, canonical):** run the existing design exploration
-  team inline (Phase 1 below). This is byte-identical to the prior forge flow.
-  Codex/Copilot/VS Code/older-Claude hosts always take this path.
+- **Else (Step 6B portable, canonical):** run design exploration inline
+  (`references/02-design-team.md`). Codex/Copilot/VS Code/older-Claude hosts
+  always take this path. Medium cycles take it too: their approaches are the
+  lead's own, so there is no fan-out to run.
 
 ## The three fail-silent blocks
 
@@ -275,22 +266,19 @@ The cycle's astra budget ends here: out-of-round codex work afterwards keys on `
 
 ---
 
-## Red Flags — STOP and Reassess
+## Red Flags — stop and reassess
 
-- Starting design-team exploration before the user has validated their idea via `founder-ideation` (Phase 1) / `founder-validation` (Phase 2) — pre-execution founder intent belongs in the founder family FIRST, then hand back at the Scope->Launch gate
+- Starting design-team exploration before the user has validated their idea via `founder-ideation` (Phase 1) / `founder-validation` (Phase 2) — pre-execution founder intent belongs in the founder family first, then hands back at the Scope->Launch gate
 - Reading `.founder/venture-brief.yaml` at session start without an explicit `came_from_founder` handoff — ambient coupling creates stale-state bugs
 - Reading an avengers session directory at session start without an explicit `came_from_avengers` handoff — same ambient-coupling stale-state bug class
 - Letting a forge-convened avengers session emit a `forge_brief` back into forge (recursion) — a forge-convened avengers is `decision`-only, build path blocked (see Step 6 recursion guard)
 - Treating `avengers_brief.contract_map_signed` / `bob_ready` as anything but always-false — avengers never signs a map or marks bob-ready
-- Starting to code before design is approved
-- Skipping the Claude challenger "to save tokens"
-- Skipping the Codex challenger "Codex is unavailable" (check first, then skip only if truly unavailable)
-- Running Codex/agy sequentially after Claude instead of in parallel
-- Ignoring Codex or agy findings because they disagree with Claude
+- Starting to code before the design is approved — rework when the design changes
+- Skipping the Codex challenger on a Medium or Complex round without checking codex first — it is the round's cross-provider check; when codex truly cannot serve, the Claude stand-in runs its brief
+- Presenting the design before the Codex challenger and agy have reported, or ignoring their findings because they disagree with Claude
 - Staying stuck on a problem without escalating to Codex
-- Forge doing work package construction instead of letting bob handle it
-- Forge micro-managing bob's team orchestration decisions
-- Not giving bob enough context in the spawn prompt (design doc path, architecture docs, constraints)
+- Forge building work packages or directing bob's team decisions — forge owns design, bob owns execution
+- A spawn prompt without enough context (design doc path, architecture docs, constraints, Done when) — spawned agents do not inherit the conversation
 - (S055) Letting a workflow stage make a user decision, sign a contract map, interpret a gate, classify, or write a durable doc — that is the Workflow Boundary (below); workflows return RECORDS, humans and gates DECIDE
 - (S055) Inline-probing `claude --version` or raw-jq'ing `inventory.json` for orchestration capability instead of `probe.sh get capabilities.workflow_tool` + `probe.sh context == main-loop`
 - (S055) Calling `agy`/`codex` LIVE from inside a `design-tournament` workflow stage — agy is UNREACHABLE from stages (WP-2); external challenger transcripts are PRE-LAUNCHED inline by forge and passed via args
@@ -336,15 +324,3 @@ RECORDS; humans and gates DECIDE.
    stage whose evidence requires EXECUTED tests returns
    `needs_inline_verification`; the canonical bob loop (or the inline caller
    under trusted-runner discipline) executes.
-
----
-
-## Anti-Patterns
-
-| Anti-Pattern | Why It Fails | Correct Approach |
-|---|---|---|
-| Starting to code before design is approved | Rework when design changes; wasted implementation effort; team confusion about direction | Complete full design phase with challenger review before any code; design approval is a gate |
-| Skipping the Codex challenger to save time | Loses the independent perspective that catches blind spots; Claude-only designs have systematic biases | Always run Codex in parallel during design; if unavailable, document the gap and proceed with extra scrutiny |
-| Forge micro-managing bob's team orchestration | Forge owns design, bob owns execution; crossing this boundary creates confusion and bottleneck | After design approval, spawn bob with full context and let him handle work packages and team structure |
-| Running Codex sequentially after Claude instead of in parallel | Doubles design phase time; loses the value of independent parallel exploration | Launch Codex tasks alongside Claude agents from the start; merge findings after both complete |
-| Not including enough context in spawn prompts | Spawned agents (bob, challengers) lack critical information; produce irrelevant or wrong output | Include design doc path, architecture docs, constraints, and explicit success criteria in every spawn prompt |

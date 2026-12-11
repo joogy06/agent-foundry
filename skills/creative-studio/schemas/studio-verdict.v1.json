@@ -24,7 +24,11 @@
       "minimum": 0
     },
     "runner": {"$ref": "#/$defs/runner"},
-    "critic": {"$ref": "#/$defs/critic"}
+    "critic": {"$ref": "#/$defs/critic"},
+    "keep_current": {
+      "description": "Written by the RUNNER on the accepted record (verdicts/record.json) of a run with an incumbent, the current version entered as one more unlabelled variant (studio.py plan --incumbent). true when that variant won and its content is still the one the runner copied in: nothing is re-made, the borrow cards are suggestions to the user and the hand-over says to keep the current version. The runner sets it from the winner; a value a critic wrote in a read file is overruled. Absent in a run with no incumbent.",
+      "type": "boolean"
+    }
   },
   "$defs": {
     "variant_id": {"type": "string", "pattern": "^variant-[1-9][0-9]?$"},

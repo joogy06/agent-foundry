@@ -23,14 +23,14 @@ if str(_META) not in sys.path:
 import model_roster  # type: ignore  # noqa: E402
 
 # --- the committed roster, by hand --------------------------------------------------------------- #
-GOLDEN_REVISION = 8
+GOLDEN_REVISION = 9
 GOLDEN_CLAUDE_MAIN = "opus"
 GOLDEN_CLAUDE_SUPPORT = "sonnet"
 GOLDEN_CLAUDE_BENCHED = frozenset({"fable"})
 GOLDEN_CODEX_STD = "gpt-6.1-sol"
 GOLDEN_CODEX_SUPPORT = "gpt-6.1-terra"
 GOLDEN_CODEX_TOP_ROLES = ("code_reviewer@complex", "escalation")   # rev 4: the astra reserve
-GOLDEN_AGY_FAMILY = "argon"                                          # rev 6: Gemini 4 Argon (#367)
+GOLDEN_AGY_FAMILY = "hydrogen"                                       # rev 9: Gemini 4 Hydrogen (#389; rev 6-8 argon)
 GOLDEN_AGY_HARNESS_VERSION = "4"
 GOLDEN_AGY_LEVEL_BY_SIZE = {"light": "low", "medium": "medium", "complex": "high"}  # rev 7 (#367 WP-C)
 # ------------------------------------------------------------------------------------------------- #

@@ -242,7 +242,7 @@ class ScannerSemantics(unittest.TestCase):
         for ok in (f'{self.ASSIGN} timeout 600 agy --sandbox $AGY_MODEL -p "x" < /dev/null',
                    f'{self.ASSIGN} agy --sandbox ${{AGY_MODEL}} -p "x"',
                    f'{self.ASSIGN} agy --sandbox ${{=AGY_MODEL}} -p "x"',
-                   'agy --sandbox --model gemini-4-argon-high -p "x"',
+                   'agy --sandbox --model gemini-4-hydrogen-high -p "x"',
                    'agy --sandbox --model <pinned slug> -p "x"',
                    'agy --sandbox ${AGY_MODEL:?resolve via seat_model.py argv --role R --provider agy} -p "x"',
                    f'{self.ASSIGN} cat f | agy --sandbox $AGY_MODEL -p "x"',
@@ -254,7 +254,7 @@ class ScannerSemantics(unittest.TestCase):
         for bad in ('timeout 600 agy --sandbox $AGY_MODEL -p "x" < /dev/null',
                     'agy --sandbox ${AGY_MODEL} -p "x"',
                     'agy --sandbox ${AGY_MODEL:?unset} -p "x"',              # the guard must name seat_model
-                    'AGY_MODEL=gemini-4-argon-high agy --sandbox $AGY_MODEL -p "x"',   # not from seat_model
+                    'AGY_MODEL=gemini-4-hydrogen-high agy --sandbox $AGY_MODEL -p "x"',   # not from seat_model
                     f'agy --sandbox $AGY_MODEL -p "x"; {self.ASSIGN} true'):  # assigned only AFTER the call
             self.assertEqual(len(unpinned_calls(bad)), 1, bad)
 

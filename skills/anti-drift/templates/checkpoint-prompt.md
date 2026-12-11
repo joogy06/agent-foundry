@@ -8,7 +8,7 @@ I'm running an anti-drift checkpoint. Pausing the current line of work to re-anc
 
 ## Step 2: Re-read active hard rules
 
-[Read ~/.claude/skills/_meta/hard-rules-checklist.md, focusing on the section relevant
+[Read ~/.claude/CLAUDE.md, focusing on the section relevant
 to the current phase: DESIGN PHASE / EXECUTION PHASE / REVIEW / COMPLETION]
 
 ## Step 3: Compare current behavior against drift symptoms

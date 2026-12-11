@@ -128,7 +128,8 @@ Binding rules: output is the `alf-finding-batch.v1` schema object ONLY; **ZERO w
 
 #### Critical (priority score > 15)
 - [Finding]
-  - Evidence: [local observation OR external source + tier + confidence]
+  - Evidence: [local observation OR external source + tier + confidence]; how often observed:
+    "observed once" | "observed N times" | "inferred"
   - Impact: [1-5], Exposure: [1-5], Urgency: [1-5], Effort: [1-5]
   - Priority score: [calculated]
 
@@ -140,6 +141,9 @@ Binding rules: output is the `alf-finding-batch.v1` schema object ONLY; **ZERO w
 
 ### Recommended Actions (sorted by priority score)
 1. [Action] — score: [N], effort: [S/M/L]
+
+### Considered and declined (keep as is)
+- [Proposed edit] — reason the evidence does not argue for it
 
 ### Handoff
 - Skills/agents/code: "Approve to generate design doc for bob"
@@ -315,6 +319,12 @@ Apply 7 lenses to organize findings:
 
 Include numeric inputs in the report so rankings are reproducible.
 
+**Keep as is is a valid recommendation** for every proposed skill or agent edit. An edit the
+evidence does not argue for is a regression: it costs context in every future load and buys
+nothing. Weigh each candidate edit against leaving the target unchanged, and list the edits
+considered and declined, each with its reason, under "Considered and declined" in the report.
+A finding observed once is a hypothesis: it can justify a narrow fix, rarely a new rule.
+
 ### Step 4: Report
 
 Compile evolution report (see Output Contract). Save to `.alf/reports/[target-name]-[date].md`.
@@ -387,7 +397,23 @@ When bob returns from executing improvements:
    <!-- contract:loop id=alf.carry-over bound=2 on_exhaust=user -->
    **Carry-over is bounded (#313).** An item already carried twice (`carried: 2`) is not rescheduled silently: an interactive run asks the user to keep or drop it; an unattended alf-sweep logs it and stops rescheduling it, without prompting.
    If bob returned `needs.kind: clarification`, it is not a failure: answer from settled context, bundle only the genuinely open questions into one user turn, and respawn bob with `Answers:` plus `clarification_used: true`.
-5. Do NOT re-run the full review — just verify bob's execution matches the approved report
+5. **Verdict rows.** Write one row per approved change into the report:
+
+   | Change | What it did | Observed effect, and where | Verdict |
+   |---|---|---|---|
+
+   Verdicts: `helped`, `hurt`, `no observed effect`, `confounded`, `not yet observed`. Prefer
+   `confounded` when several changes landed together and nothing isolates one, or when one
+   observation is all there is. An invented attribution is worse than a confounded row.
+6. **One-lesson rule.** Record at most ONE transferable lesson per review, and only if the
+   verdict rows support it:
+   ```bash
+   python3 ~/.claude/skills/_meta/lessons.py add "<lesson>" --cue "<the shape of situation, not this incident's facts>" \
+     --evidence "<what it rests on: runs, sessions, counts>" --confidence high|medium|low
+   ```
+   A lesson resting only on `confounded` rows is narrowed or dropped. When there is no lesson
+   the rows support, write `NO_ENTRY` in the report instead.
+7. Do NOT re-run the full review — just verify bob's execution matches the approved report
 
 ---
 
@@ -422,6 +448,9 @@ Alf maintains durable review state:
 - **Reviewing all skills in parallel** — sequential, accumulate findings
 - **Duplicating challenger/web-research methodology inline** — invoke the skills
 - **Recommending without effort estimates** — everything gets the priority formula
+- **Treating "no change" as a non-answer** — keep as is is a valid outcome; list declined edits with the reason
+- **Attributing an effect to one change when several landed together** — the row is `confounded`
+- **More than one lesson per review, or a lesson from one noisy observation** — one lesson with evidence, or `NO_ENTRY`
 - **Bob handoff for product reviews** — products are report-only
 - **Full product audit without browser tools** — degrade to HTTP-only, state the limitation
 

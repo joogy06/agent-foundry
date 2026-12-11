@@ -34,6 +34,9 @@ RULES
           moved, unpinned or duplicated marker, or a stale exclusion
   C004 W  an unmarked `Agent(` / `subagent_type` template candidate (advisory, never blocking)
   C005 E  check-plan: a plan's `covers` union differs from the design's non-integration DW set
+  C006 E  a reviewer brief named in REVIEW_BAR_BRIEFS lacks the exact REVIEW_BAR inside its own
+          block, or a file outside REVIEW_BAR_SITES holds a copy (a paraphrase or a placeholder is
+          not a copy; a copy elsewhere in the file does not stand in)
 
     contract_lint.py lint [ROOT] [--warnings] [--json]
     contract_lint.py check-plan PLAN [--design DOC] [--json]
@@ -112,10 +115,41 @@ FIELDS: Tuple[Tuple[str, str], ...] = (
 #: Fields only some templates carry: id -> (name, pattern). #345: a reviewer who is not told what the
 #: cycle is for judges against the rule it was handed. Line-anchored and case-sensitive, so that prose
 #: mentioning the Purpose cannot stand in for the field.
-_PURPOSE: Tuple[str, str] = ("Purpose", r"^[ \t]*Purpose:[ \t]*\S")
+#: The line may also be a checklist item (`- [ ] Purpose:`) or open a JS template string.
+_PURPOSE: Tuple[str, str] = ("Purpose", r"^[ \t]*(?:- \[ \] |`)?Purpose:[ \t]*\S")
+#: The deploy environment and how it differs from the dev host, or `none stated` (review-loop design s5).
+_RUNS_WHERE: Tuple[str, str] = ("Runs where", r"^[ \t]*(?:- \[ \] |`)?Runs where:[ \t]*\S")
 EXTRA_FIELDS: Mapping[str, Tuple[Tuple[str, str], ...]] = {
     "forge.spec-reviewer": (_PURPOSE,),
-    "forge.d21-reviewer": (_PURPOSE,),
+    "forge.d21-reviewer": (_PURPOSE, _RUNS_WHERE),
+    "forge.bob": (_PURPOSE, _RUNS_WHERE),
+    "bob-stage.stage": (_PURPOSE, _RUNS_WHERE),
+    "team-manager.specialist": (_PURPOSE, _RUNS_WHERE),
+}
+
+#: The good-enough review bar (docs/plans/2026-12-08-review-loop-good-enough-design.md s1). The ONE
+#: source: every reviewer brief carries this exact line, and nothing else holds a copy.
+REVIEW_BAR = (
+    "Bar: a blocker is a defect that, merged as is, breaks a Done-when DW or the stated Purpose, "
+    "fails a gate or test, or risks security, data loss, money or a wrong result where the code runs. "
+    "Only blockers are critical or major. Everything else (style, naming, refactors, extra tests, "
+    "doc polish) is a follow-up: minor or nit, listed once, never blocking."
+)
+#: path -> number of reviewer briefs in that file, each carrying REVIEW_BAR verbatim (C006).
+REVIEW_BAR_SITES: Mapping[str, int] = {
+    "skills/forge/references/10-close-out.md": 1,      # forge.d21-reviewer
+    "skills/forge/references/08-spec-review.md": 1,    # forge.spec-reviewer
+    "skills/team-manager/SKILL.md": 1,                 # the specialist checklist (and any reviewer seat)
+    # agents/bob.md held 2 (the Codex Review Gate's codex and agy prompts) until ab408 removed the gate:
+    # its plugin commands were not installed, and D21's codex seat is the codex check on the diff.
+}
+#: path -> the brief blocks that must each hold REVIEW_BAR (fix round 1: counted INSIDE the brief).
+#: ("spawn", id) is the spawn-brief.v1 template's extent; ("fence", anchor) is the one fenced block
+#: whose text contains `anchor`.
+REVIEW_BAR_BRIEFS: Mapping[str, Tuple[Tuple[str, str], ...]] = {
+    "skills/forge/references/10-close-out.md": (("spawn", "forge.d21-reviewer"),),
+    "skills/forge/references/08-spec-review.md": (("spawn", "forge.spec-reviewer"),),
+    "skills/team-manager/SKILL.md": (("spawn", "team-manager.specialist"),),
 }
 ON_EXHAUST = ("user", "stop", "escalate")
 BOUND_RANGE = range(1, 6)
@@ -285,9 +319,56 @@ def lint_tree(root: Path, *, inventory: bool = True) -> List[Finding]:
             found_loops[lid] = (rel, line, bound, oe)
         if rel not in EXCLUSIONS:
             findings.extend(_candidates(rel, text, extents))
+        findings.extend(check_review_bar(rel, text))
     if inventory:
         findings.extend(check_inventory(root, found_spawns, found_loops))
+        for rel in REVIEW_BAR_SITES:
+            if not (root / rel).is_file():
+                findings.append(Finding(rel, 0, "C006", "E", "review-bar site does not exist"))
     return findings
+
+
+def _brief_blocks(lines: Sequence[str], kind: str, key: str) -> List[Tuple[int, int]]:
+    """[begin, end) of every block matching one REVIEW_BAR_BRIEFS locator."""
+    if kind == "spawn":
+        hits = [(i, _SPAWN.match(raw.strip())) for i, raw in enumerate(lines)]
+        return [_extent(lines, i) for i, m in hits if m and m.group(1) == key]
+    out, i = [], 0
+    while i < len(lines):
+        if _FENCE.match(lines[i]):
+            j = i + 1
+            while j < len(lines) and not _FENCE.match(lines[j]):
+                j += 1
+            if any(key in ln for ln in lines[i:j]):
+                out.append((i, min(j + 1, len(lines))))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def check_review_bar(rel: str, text: str) -> List[Finding]:
+    """C006: each brief REVIEW_BAR_BRIEFS names holds the exact bar inside its own block; no file
+    outside REVIEW_BAR_SITES holds one."""
+    briefs = REVIEW_BAR_BRIEFS.get(rel)
+    if briefs is None:
+        if REVIEW_BAR in text:
+            return [Finding(rel, 0, "C006", "E", "holds a copy of REVIEW_BAR but is not in REVIEW_BAR_SITES")]
+        return []
+    lines = text.splitlines()
+    out: List[Finding] = []
+    for kind, key in briefs:
+        blocks = _brief_blocks(lines, kind, key)
+        if len(blocks) != 1:
+            out.append(Finding(rel, 0, "C006", "E", f"review brief {kind}:{key!r} found {len(blocks)} times, "
+                                                    "needs exactly 1"))
+            continue
+        b, e = blocks[0]
+        if REVIEW_BAR not in "\n".join(lines[b:e]):
+            out.append(Finding(rel, b + 1, "C006", "E", f"review brief {kind}:{key!r} lacks the exact REVIEW_BAR "
+                                                        "(a paraphrase, a placeholder or a copy elsewhere in the "
+                                                        "file is not the bar)"))
+    return out
 
 
 def check_inventory(root: Path, spawns: Mapping[str, Tuple[str, int]],

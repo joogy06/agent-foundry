@@ -71,3 +71,43 @@ def test_primer_digest_never_crashes_and_has_both_lines():
 def test_primer_slug_matches_claude_convention():
     m = _load(PRIMER, "_primer_t2")
     assert m._project_slug(Path("/home/u/code/my_repo")) == "-home-u-code-my-repo"
+
+
+def test_primer_prints_stated_preferences_bounded(tmp_path):
+    """#408: the primer prints the stated preferences so they are applied without a load call."""
+    m = _load(PRIMER, "_primer_t3")
+    store = tmp_path / "preferences"
+    store.mkdir()
+    (store / "coding.md").write_text(
+        "---\ndomain: coding\nupdated: 2026-12-09\ncommit_style: imperative\n---\n\n# coding\n"
+        "Explanatory text is not a preference.\n- 2026-12-09: prefer pytest\n" + "- " + "x" * 500 + "\n",
+        encoding="utf-8")
+    lines = m._pref_lines(store)
+    assert lines[0].startswith("   Preferences the user stated")
+    assert "   - coding: commit_style = imperative" in lines
+    assert "   - coding: 2026-12-09: prefer pytest" in lines
+    assert not any("Explanatory" in l for l in lines)
+    assert all(len(l) <= m._PREF_MAX_ITEM_CHARS + 6 for l in lines[1:])
+    assert m._pref_lines(tmp_path / "absent") == []
+
+
+def test_primer_prints_only_current_values_and_caps_per_domain(tmp_path):
+    """#408 fix round: a superseded `set` value is never printed; the current one is, as
+    `prefs.py load` resolves it; each domain prints at most a few lines."""
+    prefs = _load(PREFS, "_prefs_t5")
+    m = _load(PRIMER, "_primer_t4")
+    store = tmp_path / "preferences"
+    prefs.cmd_set(store, "tone", "length", "terse", "2026-06-23")
+    prefs.cmd_set(store, "tone", "length", "balanced", "2026-06-24")
+    lines = m._pref_lines(store)
+    joined = "\n".join(lines)
+    assert "   - tone: length = balanced" in lines
+    assert "terse" not in joined                      # the superseded value is gone
+    assert "set `length`" not in joined               # history lines are not preferences
+    for i in range(10):
+        prefs.cmd_note(store, "coding", f"note number {i}", "2026-06-25")
+    lines = m._pref_lines(store)
+    coding = [l for l in lines if l.startswith("   - coding:")]
+    assert len(coding) == m._PREF_MAX_PER_DOMAIN + 1   # the cap plus one "+N more" line
+    assert "note number 9" in coding[-2]               # the newest notes are the ones kept
+    assert "(+6 more: prefs.py show coding)" in coding[-1]

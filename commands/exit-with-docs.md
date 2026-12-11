@@ -22,6 +22,8 @@ Update ALL project documentation and exit the session cleanly.
 
 6. **Update session_control.md** — If `session_control.md` exists, clear completed session instructions and note any carry-over items for the next session. Skip if it doesn't exist.
 
+6b. **Owner decisions** — Run `python3 ~/.claude/skills/_meta/owner_watch.py check` (add `--since <rev>` if this session already committed). It looks only at lines added to `tasks.md` and `session_control.md`. On exit 1, send each listed item with `owner_watch.py ask` (it prints `relayed:<id>`; put that on the line) or mark the line `no-relay: <reason>`, then re-run `check` until it exits 0. Exit 0 with a "check unavailable" note (not a git work tree) is advisory only.
+
 7. **PA session end** — If PA MCP server is available (`pa_health` responds), call `pa_end_session` with a brief summary.
 
 8. **Report** — Show the user a brief summary:
@@ -33,6 +35,7 @@ Update ALL project documentation and exit the session cleanly.
    - tasks.md: [N completed, N added, N blocked]
    - index.md: [updated/skipped/not found]
    - session_control.md: [updated/skipped/not found]
+   - Owner decisions: [N sent / none / check unavailable]
    - PA session: [logged/unavailable]
    ```
 

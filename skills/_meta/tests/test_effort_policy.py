@@ -511,6 +511,32 @@ class D21Rows313(unittest.TestCase):
         with self.assertRaises(ep.LoopBoundError):
             ep.admit_fix_round(self.root, self.rid, user_directed=True, user_ref="user 23:40: one more")
 
+    def test_owner_round_advisory_from_the_third_user_directed_round(self):
+        # review-loop-good-enough design s4 / DW-4: advisory only -- exit 0, the line from round 3 on.
+        self.review("awaiting-user", initial=True)
+        env = dict(os.environ, PYTHONPATH=str(_META))
+        cmd = [sys.executable, str(_META / "effort_policy.py"), "admit-fix-round", "--project-root",
+               str(self.root), "--design-doc", "docs/plans/d.md", "--user-directed", "--user-ref", "owner 10:00"]
+        for k in (1, 2, 3, 4):
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertEqual(out["fix_round"], "user")
+            line = f"owner-directed round {k}: stop and rethink the approach before another round"
+            if k <= ep.USER_ROUND_ADVISORY:
+                self.assertNotIn("advice", out)
+                self.assertNotIn("stop and rethink", proc.stderr)
+            else:
+                self.assertEqual(out["advice"], line)
+                self.assertIn(line, proc.stderr)
+            self.review("fixing", user_directed=True, user_ref="owner 10:00")
+
+    def test_owner_round_advisory_never_touches_automatic_rounds(self):
+        self.review("fixing", initial=True)
+        self.assertNotIn("advice", ep.admit_fix_round(self.root, self.rid))
+        self.review("fixing")
+        self.assertNotIn("advice", ep.admit_fix_round(self.root, self.rid))
+
     def test_m3_a_truthy_non_true_user_directed_is_not_user_directed(self):
         self.review("fixing", initial=True)
         store = ep.store_path(self.root)

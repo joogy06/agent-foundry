@@ -71,7 +71,7 @@ Knowledge grounding does NOT replace wiki auto_consult. The relationship:
 
 The wiki agent operates independently. Knowledge grounding augments it with additional sources and transparency (grounding tiers).
 
-### hard-rules-checklist
+### hard-rules-checklist (retired in #408; the rule now lives in `~/.claude/CLAUDE.md`)
 
 Added check: "Before claiming factual statements, check grounding tier." This ensures agents consider whether their answer is verified, grounded, inferred, or training-only.
 

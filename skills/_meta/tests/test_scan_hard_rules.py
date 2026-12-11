@@ -277,11 +277,14 @@ class HookOutputContractCase(unittest.TestCase):
             # Must mention the project CLAUDE.md path.
             self.assertIn(str(project_md.resolve()), out)
 
-    def test_hook_mode_emits_same_context(self):
+    def test_hook_mode_is_retired_and_silent(self):
+        """#408: the SessionStart hook is retired. Even with a checklist present and
+        actionable directives missing from it, --hook emits benign JSON and exits 0."""
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             global_md, project_md, checklist, state_file = self._setup_project(td)
+            self.assertTrue(checklist.exists())
             patches = _patch_globals(
                 global_md, project_md, checklist, state_file, cwd=td
             )
@@ -289,13 +292,29 @@ class HookOutputContractCase(unittest.TestCase):
                 payload = _capture_main_hook()
             finally:
                 _stop_patches(patches)
-            self.assertTrue(payload.get("continue"))
-            ctx = payload["hookSpecificOutput"]["additionalContext"]
-            # Same content as plain mode (build_context is the single
-            # renderer per Codex #6).
-            self.assertIn("## Project-Scoped Directives Need Action", ctx)
-            self.assertIn("inprogress-01 working branch only", ctx)
-            self.assertIn("apply_project_hard_rules.py apply", ctx)
+            self.assertEqual(payload, {"continue": True, "suppressOutput": True})
+
+    def test_hook_mode_silent_without_checklist(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            global_md, project_md, checklist, state_file = self._setup_project(td)
+            checklist.unlink()
+            patches = _patch_globals(
+                global_md, project_md, checklist, state_file, cwd=td
+            )
+            argv_save = sys.argv
+            sys.argv = ["scan_hard_rules.py", "--hook"]
+            buf = io.StringIO()
+            try:
+                with mock.patch("sys.stdout", buf), \
+                     mock.patch("sys.stdin.isatty", return_value=True):
+                    rc = S.main()
+            finally:
+                sys.argv = argv_save
+                _stop_patches(patches)
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(buf.getvalue()), {"continue": True, "suppressOutput": True})
 
     def test_suppressed_rules_do_not_renudge(self):
         import tempfile
@@ -321,13 +340,11 @@ class HookOutputContractCase(unittest.TestCase):
                 global_md, project_md, checklist, state_file, cwd=td
             )
             try:
-                payload = _capture_main_hook()
+                out = _capture_main_plain()
             finally:
                 _stop_patches(patches)
-            # No actionable context -> benign hook JSON (no
-            # hookSpecificOutput).
-            self.assertNotIn("hookSpecificOutput", payload)
-            self.assertTrue(payload.get("continue"))
+            # No actionable context (checked in plain mode: --hook is retired).
+            self.assertNotIn("## Project-Scoped Directives Need Action", out)
 
     def test_locally_handled_rules_do_not_nudge(self):
         import tempfile
@@ -348,7 +365,7 @@ class HookOutputContractCase(unittest.TestCase):
                 global_md, project_md, checklist, state_file, cwd=td
             )
             try:
-                payload = _capture_main_hook()
+                out = _capture_main_plain()
             finally:
                 _stop_patches(patches)
             # The "locally handled" filter removes the 3 project rules
@@ -357,8 +374,8 @@ class HookOutputContractCase(unittest.TestCase):
             # (HARD_RULE_PATTERNS matches '- **x**' specifically — the
             # "- bare" bullets in the new section don't match the bold
             # pattern, so they won't re-appear as extracted rules).
-            self.assertTrue(payload.get("continue"))
-            self.assertNotIn("hookSpecificOutput", payload)
+            # Checked in plain mode: --hook is retired (#408).
+            self.assertNotIn("## Project-Scoped Directives Need Action", out)
 
 
 class MixedSourceCoexistenceCase(unittest.TestCase):
@@ -453,10 +470,10 @@ class GlobalFileValidation(unittest.TestCase):
         self.assertIn("Global CLAUDE.md warning", out)
         self.assertIn("PROJECT pointer file", out)
 
-    def test_project_pointer_at_home_is_injected_in_hook_mode(self):
+    def test_project_pointer_not_injected_by_retired_hook(self):
         text = "# foundry-lab\n\n" + S.PROJECT_POINTER_MARKER + "\n"
         out = self._run(text, hook=True)
-        self.assertIn("PROJECT pointer file", out)
+        self.assertEqual(json.loads(out), {"continue": True, "suppressOutput": True})
 
     def test_missing_global_file_is_reported(self):
         self.assertIn("is missing", self._run(None))

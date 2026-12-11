@@ -2,7 +2,7 @@
 
 A curated collection of skills and agents for [Claude Code CLI](https://claude.ai/code), covering software engineering, DevOps, data engineering, infrastructure administration, and workflow orchestration.
 
-> **Version:** 1.7.0 · **Last published:** 2026-11-25 · **261 skills · 6 agents · 9 workflows · 2 commands**
+> **Version:** 1.8.0 · **Last published:** 2026-12-11 · **261 skills · 6 agents · 9 workflows · 2 commands**
 > See the [Changelog](#changelog) for what changed in each release.
 
 ---
@@ -473,6 +473,16 @@ See `skills/publish-to-github/SKILL.md` for the full workflow.
 ---
 
 ## Changelog
+
+### 1.8.0 — 2026-12-11
+- **Leaner harness, measured**: the always-loaded global rules go from 406 to 161 lines, the hard-rules checklist and its session hook are retired (the installer removes only the hook and checklist it wrote itself), the spawn brief is about half the length, MEDIUM design is lighter, per-team reviewers are dropped where a final review follows, and spec review is conditional on MEDIUM work. The advisory review is required for MEDIUM and COMPLEX work and for any change to a gate, a security or money path, an installer or a rule file; other small single-file edits rely on the author's test run. The trim was compared with the previous harness on ten isolated unattended runs scored by hidden tests and a blind two-provider review: no detectable quality loss at that sample size.
+- **Review loop stops at good enough**: one stated review bar, a confirming-review mode, a second round only for a failed or fix-introduced blocker, and evidence archives for review dossiers.
+- **Owner-decision relay** (`_meta/owner_watch.py`, `cross-project-mail`): a project agent sends a decision only the owner can make to a relay project by `cpmail`, records it, and an hourly model-free scan tracks delivery and the answer; `/exit-with-docs` refuses to close a session with an unraised owner decision.
+- **Usage telemetry** (`_meta/usage_report.py`): an offline counter of main-session and agent output by model over a seven-day window, printed at session start. Advisory only.
+- **Feed watcher** (`_meta/feed_watch.py`): an hourly, model-free check of a list of RSS feeds that sends one `cpmail` per new post.
+- **Lessons carry an evidence grade** (cue, evidence, confidence), and `creative-studio` and `design-critique` accept the current version as one more blinded variant, so "keep what you have" is a valid outcome.
+- **`model-eval-pack`**: the local benchmark harness runs on Windows, a shareable kit gives comparable runs across machines, `local_bench.py` gains `--reasoning-effort`, `--system`, `--request-json`, `--recheck-below`, `--lcb-ids` and `--presence-penalty`, and an agy quota stop is recorded as `skipped_quota`, not a failure.
+- **Model roster rev 9**: the agy seat family moves to Gemini 4 Hydrogen.
 
 ### 1.7.0 — 2026-11-25
 - **`model-eval-pack` local model baseline**: `run_local_baseline.sh` scores a self-hosted model on an OpenAI-compatible server and records the hardware with it: 8 medium/hard coding tasks graded by hidden tests, a long-context coding task at about 117K and 228K tokens, parallel sessions measured as real speedup, and LiveCodeBench v6 (fixed seeded problem set, dataset downloaded at run time and never stored). One CSV row per run, a side-by-side comparison table, and a `local:` provider for the eval pack.

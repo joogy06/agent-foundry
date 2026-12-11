@@ -50,15 +50,12 @@ from pathlib import Path
 REMINDER = """\
 ## Forge Routing Reminder (auto-injected every session)
 
-**Autonomy**: Already configured globally (acceptEdits + Bash(*) + git push ask). Do NOT ask the user about autonomy mode.
-
-**Forge routing**: Always-on per CLAUDE.md. Route tasks automatically:
+Routing (CLAUDE.md "Routing by Complexity"): the owner wants a design agreed before multi-file code
+and an independent cross-provider review of multi-file changes, which forge provides.
 - TRIVIAL (typo, config) → handle directly
 - SIMPLE (single-file, clear output) → domain skill directly
 - MEDIUM (2-3 files, some decisions) → forge (simple complexity)
 - COMPLEX (architecture, cross-layer) → full forge cycle (design team + challengers + bob)
-
-**Critical**: Do NOT skip forge for MEDIUM/COMPLEX tasks. Do NOT write implementation code yourself for MEDIUM/COMPLEX — forge spawns bob for that. If you catch yourself about to write code for a multi-file task without having run forge, STOP and invoke forge first.
 """
 
 # ── bounds (every one of these is a hard cap, not a hint) ──────────────────────
@@ -775,7 +772,8 @@ def _build_digest(payload: dict, home: Path, deadline_at: float) -> str:
     lines += [
         "",
         "-> The context files above were NOT read — only their size and line count were "
-        "inspected. Read them before acting, per the CLAUDE.md session-start check.",
+        "inspected. Read what the task needs: PROJECT.md for structure; for large files "
+        "(history.md, tasks.md) the head and tail, or grep for the task number.",
     ]
     digest = _bound("\n".join(lines))
     _write_cache(home, root, digest)

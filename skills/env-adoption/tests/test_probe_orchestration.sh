@@ -156,8 +156,8 @@ cat > "$STUB/agy" <<'AGYSTUB'
 [ -n "${AGY_STUB_LOG:-}" ] && printf '%s\n' "$*" >> "$AGY_STUB_LOG"
 roster() {
   printf 'Fetching available models...\n'
-  printf 'gemini-4.1-argon-high\tGemini 4.1 Argon (High)\n'
-  printf 'gemini-4.1-argon-medium\tGemini 4.1 Argon (Medium)\n'
+  printf 'gemini-4.1-hydrogen-high\tGemini 4.1 Hydrogen (High)\n'
+  printf 'gemini-4.1-hydrogen-medium\tGemini 4.1 Hydrogen (Medium)\n'
   printf 'gemini-3.9-flash-high\tGemini 3.9 Flash (High)\n'
   printf '\n'
   printf 'gemini-3.8-flash-low\r\n'
@@ -181,7 +181,7 @@ esac
 exit 0
 AGYSTUB
 chmod +x "$STUB/agy"
-EXPECTED_MODELS='["gemini-4.1-argon-high","gemini-4.1-argon-medium","gemini-3.9-flash-high","gemini-3.8-flash-low","claude-sonnet-4-6","gpt-oss-120b-medium"]'
+EXPECTED_MODELS='["gemini-4.1-hydrogen-high","gemini-4.1-hydrogen-medium","gemini-3.9-flash-high","gemini-3.8-flash-low","claude-sonnet-4-6","gpt-oss-120b-medium"]'
 SEAT_MODEL="$SCRIPT_DIR/../../_meta/seat_model.py"
 
 # new_home <name> -> a fresh private HOME (+ runtime dir); prints its path.
@@ -235,14 +235,14 @@ check "7a cache file mode matches inventory.json (umask, not mktemp's 0600)" \
   "$(mode_of "$C")" "$(mode_of "$H/.claude/state/inventory.json")"
 # The consumer reads this exact format: seat_model resolves agy seats FROM the
 # cache (4.1 is only in the stub roster; without the cache it would serve the
-# gemini-4-argon harness literal). The stub also lists flash, which the agy family
+# gemini-4-hydrogen harness literal). The stub also lists flash, which the agy family
 # rule (model_roster.AGY_FAMILY) never selects.
 check "7a seat_model consultant_main reads the cache" \
   "$(HOME="$H" PYTHONDONTWRITEBYTECODE=1 python3 "$SEAT_MODEL" argv --role consultant_main --provider agy 2>/dev/null)" \
-  "--model gemini-4.1-argon-high"
+  "--model gemini-4.1-hydrogen-high"
 check "7a seat_model consultant_support reads the cache" \
   "$(HOME="$H" PYTHONDONTWRITEBYTECODE=1 python3 "$SEAT_MODEL" argv --role consultant_support --provider agy 2>/dev/null)" \
-  "--model gemini-4.1-argon-medium"
+  "--model gemini-4.1-hydrogen-medium"
 
 # 7b. negative controls: failure leaves a pre-seeded cache byte-identical.
 for mode in fail sleep empty garbage; do

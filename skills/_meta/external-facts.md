@@ -146,7 +146,13 @@ above. Do not confirm the roster with `seat_model.py emit`: it resolves every se
 
 ## `agy-model-roster`
 
-**Host cache update, 2026-10-20** (agy 1.4.3, `~/.claude/state/agy-models.json`; NOT re-verified against the
+**Host cache update, 2026-12-07** (agy 1.5.25; `agy --version` 1.5.26 on 2026-12-08, `~/.claude/state/agy-models.json`; NOT re-verified against the
+vendor page): `gemini-4-hydrogen-*` and `gemini-4-neon-*` at `xhigh`, `high`, `medium` and `low`, `gemini-4-carbon-*` at
+`high`, `medium` and `low`, three `gemini-pro-orchestrator*` slugs, `claude-opus-5-5-*` and `claude-sonnet-5-5-*`.
+Argon and flash are gone (Argon dropped by agy 1.5.22; Google shuts it down 2026-12-15). Hydrogen became the
+roster's agy family at rev 9 (#389, `docs/reviews/2026-12-02-agy-argon-retired-eval/`).
+
+**Earlier host cache, 2026-10-20** (agy 1.4.3, `~/.claude/state/agy-models.json`; NOT re-verified against the
 vendor page): `gemini-4-argon-*` and `gemini-3.8-flash-*` at `high`, `medium` and `low`, `claude-opus-5-5-*`,
 `claude-sonnet-5-5-*` and `gpt-oss-120b-medium`. No pro line is listed. Argon became the roster's agy family at
 rev 6 (#367).
@@ -156,8 +162,8 @@ lists `gemini-3.8-flash-*`, `gemini-3.7-flash-*` and `gemini-3.6-flash-*` at `hi
 `gemini-3.1-pro-high` and `-low`, and three non-Google models. `gemini-3.5-flash-*` is gone.
 
 **What depends on it.** The agy family rule is enforced in code (`seat_model.AGY_FAMILY_PATTERN`,
-`^gemini-\d{1,9}(\.\d{1,9})*-<family>-(high|medium|low)$`, the family read from `model_roster.AGY_FAMILY`; rev 6:
-`argon`), and the agy TOP selector picks the highest version `v` for which `gemini-<v>-<family>-<level>` is listed.
+`^gemini-\d{1,9}(\.\d{1,9})*-<family>-(high|medium|low)$`, the family read from `model_roster.AGY_FAMILY`; rev 9:
+`hydrogen`), and the agy TOP selector picks the highest version `v` for which `gemini-<v>-<family>-<level>` is listed.
 Both assume the vendor keeps that slug pattern. A renamed line (a new suffix, a dropped level) would make every agy
 seat fall back to its failure path; another model renamed into the family pattern would be selected.
 

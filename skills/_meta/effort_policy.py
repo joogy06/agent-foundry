@@ -73,6 +73,9 @@ round number is DERIVED, never supplied: round 0 is the initial review (a second
 and every later review needs a fix round admitted before it. `admit-fix-round` refuses a second
 admission for one review and a third automatic fix round (the bound is a STOP, never a pass). A
 user-directed round after the loop stopped is labelled `"user"` and never re-enables automatic ones.
+From the third user-directed admission for one review (more than USER_ROUND_ADVISORY), the admission
+still succeeds but carries `"advice"`: "owner-directed round K: stop and rethink the approach before
+another round" (the CLI also prints it to stderr). Advisory only: it refuses nothing.
 `admit-clarification` derives a plan's one clarification allowance from the outcome rows.
 
 THE EXHAUSTED-BOUND REVIEW (the astra reserve U3/F5). When fix round 2's re-review still has a verified
@@ -211,6 +214,8 @@ DISPATCH_KINDS: Tuple[str, ...] = ("work-package", "fix-round")
 _ID32 = re.compile(r"[0-9a-f]{32}", re.ASCII)
 #: The fix_round label of a round the user directed after the automatic loop stopped.
 USER_ROUND = "user"
+#: Owner-directed rounds beyond this many for one review get the stop-and-rethink advice (never a refusal).
+USER_ROUND_ADVISORY = 2
 
 
 class LoopBoundError(EffortPolicyError):
@@ -771,10 +776,14 @@ def admit_fix_round(project_root: Any, review_id: str, *, user_directed: bool = 
         if rows[-1].get("kind") == KIND_ADMITTED:
             raise LoopBoundError(f"review {rid}: a fix round is already admitted; record its re-review first")
         last = _reviews(rows)[-1]
+        advice: Optional[str] = None
         if user_directed:
             if not _loop_stopped(rows):
                 raise LoopBoundError(f"review {rid}: the automatic loop is still running; a user round follows it")
             fix_round: Any = USER_ROUND
+            k = sum(1 for r in rows if r.get("kind") == KIND_ADMITTED and _is_user(r)) + 1
+            if k > USER_ROUND_ADVISORY:
+                advice = f"owner-directed round {k}: stop and rethink the approach before another round"
         else:
             if _loop_stopped(rows) or last.get("disposition") != DISPOSITION_FIXING:
                 raise LoopBoundError(f"review {rid}: the last review's disposition is {last.get('disposition')!r}; "
@@ -786,8 +795,11 @@ def admit_fix_round(project_root: Any, review_id: str, *, user_directed: bool = 
                "review_id": rid, "fix_round": fix_round, "admission_id": new_dispatch_id(),
                "user_directed": user_directed is True, "user_ref": ref}
         _append(project_root, row)
-    return {"review_id": rid, "fix_round": fix_round, "admission_id": row["admission_id"],
-            "max_fix_rounds": MAX_FIX_ROUNDS, "user_ref": ref}
+    out = {"review_id": rid, "fix_round": fix_round, "admission_id": row["admission_id"],
+           "max_fix_rounds": MAX_FIX_ROUNDS, "user_ref": ref}
+    if advice:
+        out["advice"] = advice
+    return out
 
 
 def d21_review_row(*, review_id: str, round_: int, raised: Any = None, verified: Any = None,
@@ -1093,6 +1105,8 @@ def main(argv: Optional[list] = None) -> int:
             else:
                 out = admit_fix_round(args.project_root, rid, user_directed=args.user_directed,
                                       user_ref=args.user_ref)
+                if out.get("advice"):
+                    print(f"effort_policy.py: {out['advice']}", file=sys.stderr)
         elif args.command == "record-exhausted-review":
             rid = review_id_for(args.project_root, args.design_doc, issue=args.issue, plan_id=args.plan_id)
             row = record_exhausted_review(args.project_root, rid, outcome=args.outcome,

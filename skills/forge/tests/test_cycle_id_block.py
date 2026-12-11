@@ -803,20 +803,14 @@ def test_c2_the_numbered_checklist_names_the_review_before_the_deletion():
         f"item 11 names the deletion before the review: {item!r}")
 
 
-def test_c2_the_hard_rules_checklist_carries_the_trigger():
-    """L8's sub-choice, taken: the REVIEW / COMPLETION section of the main loop's own
-    pre-completion nudge gains the trigger line. A trigger nobody reads is not a trigger.
-
-    Pinned HERE rather than in a _meta test because the two halves have to move together:
-    this file already owns the forge close-out prose, and a trigger that named a step forge
-    had dropped (or vice versa) is exactly the drift a single owner prevents.
+def test_c2_the_global_rules_carry_the_trigger():
+    """The pre-completion trigger for the advisory review. It lived in the hard-rules
+    checklist until that file was retired (#408 trim); the global rules now carry it,
+    under "Routing by Complexity". A trigger nobody reads is not a trigger.
     """
-    checklist = META / "hard-rules-checklist.md"
-    lines = checklist.read_text(encoding="utf-8").splitlines()
-    start = _index_of(lines, "### REVIEW / COMPLETION")
-    assert start is not None, f"no REVIEW / COMPLETION section in {checklist}"
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("### ")), len(lines))
-    section = "\n".join(lines[start:end])
-    for token in ("advisory code review", "before", ".forge/cycle-id"):
-        assert token.lower() in section.lower(), (
-            f"the REVIEW / COMPLETION section does not carry {token!r}")
+    rules = (META.parent.parent / "global" / "CLAUDE.md").read_text(encoding="utf-8")
+    start = rules.index("## Routing by Complexity")
+    end = rules.find("\n## ", start + 1)
+    section = rules[start:end if end != -1 else len(rules)].lower()
+    for token in ("advisory review", "before", "10-close-out.md"):
+        assert token in section, f"Routing by Complexity does not carry {token!r}"

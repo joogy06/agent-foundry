@@ -38,7 +38,7 @@ Not for:
 
 | # | Who | Step |
 |---|---|---|
-| 1 | runner | `studio.py plan --profile website-page\|article\|social-post\|cv --brief <brief.json> --mode full\|light`. Show the user the agent count it prints before spawning anything. |
+| 1 | runner | `studio.py plan --profile website-page\|article\|social-post\|cv --brief <brief.json> --mode full\|light`, with `--incumbent <path>` when the piece replaces one that exists (see "Keep current" below). Show the user the agent count it prints before spawning anything. |
 | 2 | runner | `studio.py brief --run <run>` writes one brief per seat under `briefs/`. |
 | 3 | spawn | The constraints seat, with `briefs/constraints.md`. It writes `constraints.md`. |
 | 4 | spawn, runner | A page in full mode only: the two copy seats, then `studio.py distance --run <run> --function copy`. Each writes the words of one variant before that page is built. |
@@ -50,8 +50,8 @@ Not for:
 | 10 | spawn | One fresh critic per read, with `briefs/critic-read-N.md`. Each fills `verdicts/read-N.json`. |
 | 11 | user | In a run with a baseline: show the user the variants unlabelled and record the ranking with `studio.py verdict rank --run <run> --order variant-2,variant-1,variant-3`. |
 | 12 | runner | `studio.py verdict check --run <run>` joins the reads, checks the record and cuts the borrow cards. Exit 2: the critic corrects its record. Exit 3 `no_award` (the only record taken when every variant fails a blocking row): `studio.py remake --run <run>` once, then the user. Exit 2 `repair_no_recapture variant-N`: the critic asks for a repair of its failing pick. A repaired draft is checked again with `claims --variant variant-N`: for written work that is the re-capture. |
-| 13 | resume | The winning maker, with `briefs/winner-remake.md`: it re-makes each borrow in `final/`. |
-| 14 | spawn | The finish passes, each with its brief. Their findings are merged; nothing is picked between them. |
+| 13 | resume | The winning maker, with `briefs/winner-remake.md`: it re-makes each borrow in `final/`. Skipped when the verdict says `keep_current` (no brief is written). |
+| 14 | spawn | The finish passes, each with its brief. Their findings are merged; nothing is picked between them. After a `keep_current` verdict their briefs are read-only: findings only, nothing in `final/` changes. |
 | 15 | runner | `studio.py handover --run <run>` writes `handover.md` and closes the run. For written work it first runs the claim check on the final text and stops with `final_text_fails_the_floor` when a statement is unsupported. Give the user the hand-over and the side-by-side. |
 
 Exit codes of every subcommand: 0 done; 2 refused (the input is not usable; the codes printed say why); 3
@@ -76,6 +76,43 @@ true, and the record was written again after that re-capture; otherwise `verdict
 **Capture time.** One capture is stopped after 120 s (`--timeout`). `capture` takes the variants one after
 another, so three variants that all run into the limit take about 375 s: inside one 600 s tool call. A clean
 page takes well under 30 s. Stopping the command (Ctrl-C, SIGTERM, a killed shell) leaves no browser behind.
+
+## Keep current: the incumbent variant
+
+When the piece replaces something that exists (a live page, a published article, the CV in use), "no change"
+must be able to win. Pass the current version to `plan --incumbent <path>`: a file (filed under the piece's
+output name, such as `index.html` or `article.md`) or a directory that holds that output file. A link inside it,
+a missing path or a directory without the output file is refused before anything is written. It works for
+every profile.
+
+- The runner adds it as one more unlabelled variant under the reserved seat `incumbent`, copies it into that
+  variant's directory and spawns no maker for it. The agent count does not change. A maker's metadata from an
+  earlier run's `final/` (`direction-contract.md`, another function's `*-contract.md`, `remake-notes.md`) is
+  left out of the copy (`incumbent.left_out` in `run.json`); the piece and its assets are kept.
+- It is captured, claim-checked and held to the same floor and rubric as every variant. It has no direction
+  contract, so `distance` skips it and the critic reads no tells for it.
+- Blinding is unchanged: no brief and no capture names it. Every critic brief words the contract line the same
+  way for every variant, and `verdict open` refuses a critic brief whose runner-written lines would name it. The
+  user's own brief may use the word (an article about an incumbent officeholder): that names no variant.
+- The truth pack must cover the current piece's claims too: it is claim-checked like every draft, so a claim of
+  the current version the pack does not hold is unsupported and keeps it from winning, unless the user rules on it.
+- The user's blind ranking (step 11) cannot be fully blind to their own live page: they may recognise it. Say so
+  when you ask for the ranking.
+- If it wins, the accepted record says `keep_current: true` (the runner's word; a critic's value is overruled),
+  the borrow cards are suggestions to the user, step 13 is skipped, `final/` is the runner's copy of the current
+  version as judged, the finish briefs become read-only, and `handover` checks that `final/` is still that copy
+  (`final_not_the_current_version` otherwise) before it says to keep the current version and lists the
+  suggestions. If it loses, the run goes on as usual. The no-award rules are unchanged: an incumbent that fails a
+  blocking row cannot win either.
+- `final/` belongs to the accepted winner. A verdict opened again that names another winner sets the old
+  `final/` aside under `archive/final-*` and removes a stale `briefs/winner-remake.md`.
+- It cannot be sent back to a maker, and it is never repaired. Its content must stay what `plan` copied in: a
+  capture or claim check of a changed one is refused (`incumbent_changed`), and so is `keep_current` for one; an
+  unchanged one may be captured again as often as needed, with no repair round before the verdict opens. A critic
+  record that selects it for repair is refused (`repair_not_possible`). Rendered work is captured offline, so a
+  current page that loads from the network may not capture clean: it then stays in the contest, not eligible
+  (`incumbent.eligible: false` with a note), uses no repair round, and the user is told. Give it as a directory
+  with its files and plan again, or let the user decide.
 
 ## What the runner guarantees
 
@@ -259,3 +296,5 @@ score to optimise.
 | Write `claims/rulings.json` yourself, or run `repairs --allow` at all | Both are someone else's: the seat's, the user's. The runner refuses `--allow` outside a terminal; do not go round that |
 | Publish the final text without reading the hand-over's claims and placeholders | A placeholder is a fact still to be looked up |
 | Run a second re-make round after a second no award | The plan allows one; then the user decides |
+| Tell the critic which variant is the current version, or leave the current version out when the piece replaces one | Blinding is what makes "keep current" a judgement; without the incumbent, "no change" can never win |
+| Re-make the winner, or hand the suggestions to a maker, after a `keep_current` verdict | The current version won; the cards are the user's to weigh |

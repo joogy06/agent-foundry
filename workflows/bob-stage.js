@@ -1,4 +1,4 @@
-// WORKFLOW: bob-stage v1.3.0
+// WORKFLOW: bob-stage v1.4.0
 // OWNER: bob
 // PROVENANCE: hand-authored, reviewed, committed — never agent-emitted (S052)
 // FALLBACK: bob.md "Workflow-stage modes" (one serial BOB_MODE stage, dispatched directly)
@@ -43,11 +43,17 @@
 // validates what the dispatcher passes; it cannot see the store, so the guarantee holds for a
 // dispatcher that runs the two admits — which is what bob.md tells the main loop to do.
 //
+// ab408 (v1.4.0): optional args.elapsed_s and args.budget_s (seconds since the cycle start, which is
+// the .forge/cycle-id mtime, and the budget the stage should plan around). The workflow has no clock
+// or filesystem, so the dispatcher computes both. Each non-negative number gives the prompt one labelled
+// line: `Cycle elapsed:` (context) and `Your time limit:` (counted from the stage's own start). The
+// limit is advisory: it refuses nothing.
+//
 // SCHEMA-TWIN: execution-report.v1 sha256:713410884380b2c6
 
 export const meta = {
   name: "bob-stage",
-  version: "1.3.0",
+  version: "1.4.0",
   description:
     "owner:bob — ONE bob execute-work-package stage at an explicit per-WP reasoning effort (#311); the main loop records the dispatch and outcome rows.",
 };
@@ -250,6 +256,15 @@ function stagePrompt(args, priorAttempts) {
   const noAsk = noClarificationReason(args, priorAttempts);
   const nonGoals = typeof args.non_goals === "string" && args.non_goals.trim() ? args.non_goals : DEFAULT_NON_GOALS;
   const covers = Array.isArray(args.covers) && args.covers.length ? ` (covers ${args.covers.join(", ")})` : "";
+  // The design's Purpose and Runs where lines (review-loop-good-enough design s5); absent -> "none stated".
+  const line = (v) => (typeof v === "string" && v.trim() ? v.trim().replace(/\s*\n\s*/g, " ") : "none stated");
+  const secs = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  // Two labelled facts (#408 fix round): the cycle's elapsed time is context; the stage's own limit
+  // runs from the stage's own start. Each line renders only when its number is valid.
+  const elapsed = secs(args.elapsed_s)
+    ? `Cycle elapsed: ${Math.round(args.elapsed_s)}s since the forge cycle started (context only; not your limit).` : null;
+  const limit = secs(args.budget_s)
+    ? `Your time limit: ${Math.round(args.budget_s)}s, counted from when you start; finish early if done.` : null;
   return [
     "BOB_MODE: execute-work-package",
     `wp_id: ${args.wp_id}`,
@@ -266,6 +281,8 @@ function stagePrompt(args, priorAttempts) {
     args.dispatch_kind === "fix-round" && args.fix_admission
       ? `fix_round: ${args.fix_admission.fix_round} of ${MAX_FIX_ROUNDS} (review ${args.fix_admission.review_id})` : null,
     "",
+    `Purpose: ${line(args.purpose)}`,
+    `Runs where: ${line(args.runs_where)}`,
     `Goal: ${args.goal}`,
     `Non-goals: ${nonGoals}`,
     noAsk === null
@@ -274,6 +291,8 @@ function stagePrompt(args, priorAttempts) {
     typeof args.answers === "string" && args.answers.trim() ? `Answers: ${args.answers}` : null,
     `Done when: ${args.done_when}${covers}`,
     "Stop when: done-when holds, or you are blocked (state the blocker). This stage runs ONE WP once; it never starts another round.",
+    elapsed,
+    limit,
     "Brief block: skills/_meta/spawn-brief.md",
     "",
     "You are a TERMINAL bob stage persona (bob.md 'Workflow-stage modes'). " +

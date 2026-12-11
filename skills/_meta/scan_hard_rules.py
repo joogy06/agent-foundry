@@ -7,7 +7,7 @@ surfaces any that are NOT reflected in ~/.claude/skills/_meta/hard-rules-checkli
 
 Usage:
     scan_hard_rules.py            # plain markdown output (for forge, CLI)
-    scan_hard_rules.py --hook     # emit SessionStart hook JSON on stdout
+    scan_hard_rules.py --hook     # retired hook (#408): emits benign JSON, exits 0
     scan_hard_rules.py --plain    # explicit plain (same as default)
 
 Design notes:
@@ -580,6 +580,23 @@ def main() -> int:
         pass
 
     hook_mode = "--hook" in sys.argv
+
+    # #408 trim arm: the SessionStart hook is retired. A settings.json that still names it
+    # (an install that predates the retirement) must get nothing, whatever files are left
+    # on disk, so hook mode does no scan at all and always exits 0.
+    if hook_mode:
+        emit_benign_hook_json()
+        return 0
+
+    # The checklist is retired too. Without it every directive would read as
+    # "missing" and the scan would ask the user the same question every session, so an
+    # absent checklist means there is nothing to diff against: say so and stop.
+    if not CHECKLIST.exists():
+        if hook_mode:
+            emit_benign_hook_json()
+        else:
+            sys.stdout.write(f"scan_hard_rules: {CHECKLIST} is retired; nothing to scan.\n")
+        return 0
 
     try:
         global_rules = extract_rules(GLOBAL_CLAUDE_MD, "global")

@@ -61,28 +61,17 @@ The custom **agents** are `{alf, bob, evo, pa, wiki}` (`~/.claude/agents/`). **f
 - **Hard rules**: Cite every claim. `raw/` layer is immutable. `.wiki.lock` single-writer. Index-first navigation.
 - **Binding**: Projects opt in via `.wiki-link` files at the project root. Registry at `~/.wiki-registry.yaml`.
 
-## Hard rules checklist
+## Hard rules (no separate checklist)
 
-The file `~/.claude/skills/_meta/hard-rules-checklist.md` is a compact nudge file that must be read at major decision checkpoints. It exists because models lose track of HARD-RULEs in long sessions.
+The compact hard-rules checklist (`skills/_meta/hard-rules-checklist.md`) and its SessionStart scan
+hook were retired in #408: two of its rules had gone wrong (a `timeout 600` wrap on codex, which kills
+healthy calls, and "agy for COMPLEX only"), and re-reading it at checkpoints was rarely done. Each rule
+now lives in the file that owns it:
 
-| Checkpoint | Section to read |
-|---|---|
-| Before spawning any design team | DESIGN PHASE |
-| Before spawning bob | EXECUTION PHASE |
-| Before spawning alf | (relevant section) |
-| Before claiming work complete | REVIEW / COMPLETION |
-| Every 3-4 major tool calls in a long session | quick scan |
-
-Critical rules summarised in the checklist:
-
-- **DESIGN**: Codex + Antigravity (agy) in parallel for MEDIUM/COMPLEX. Never code before design approval. Performance expectations questions for hot-path tasks. Gap detection before design.
-- **EXECUTION**: Bob does NOT orchestrate teams (agent-teams does). Bob direct-execute for small jobs. Test discovery before "run tests". Caller-aware output. Structured checkpoints for 7+ WPs.
-- **REVIEW**: Evidence before assertions. Spot-check verification. Performance dimension if hot-path.
-- **ROUTING**: Complexity pre-filter — TRIVIAL/SIMPLE bypass forge. PA is optional. Forge is a skill (inline), not a subagent.
-- **GAP DETECTION**: Never block active task. Use policy matrix (score 0-4). Dedup gaps. Inline notice for CRITICAL.
-- **TEMP FILES**: Always `mktemp -d`. Session-scoped. No hardcoded `/tmp/` paths.
-- **CROSS-MODEL**: Timeout all `codex exec` (`timeout 120`). Escalation terminates. Session-scoped Codex availability check. Antigravity (agy) for COMPLEX only. Verify `command -v agy` before agy work; delegate via `AGY_MODEL="$(python3 ~/.claude/skills/_meta/seat_model.py argv --role consultant_support --provider agy)" && (d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan $AGY_MODEL -p "..." < /dev/null)` (`--sandbox` mandatory per #157; plain-text output — parse text, not JSON). Use agy for large-codebase / large-file analysis.
-- **WIKI**: Cite every claim. Raw is immutable. Single-writer lock. Lint after batch ingest. Index-first navigation.
+- Global rules (routing, approvals, commit attribution, codex and agy call facts): `~/.claude/CLAUDE.md`.
+- Codex calls: `codex-orchestration` (background under `codex_watch.py`, never a foreground wall clock).
+- agy calls: `antigravity-cli`. Design and review: `forge`. Execution: `agents/bob.md`.
+- Wiki: the `wiki` skill and agent. Grounding: `knowledge-grounding`. Gaps: `research-for-skills`.
 
 ## Memory system
 
@@ -166,5 +155,4 @@ There are **no session-start prompts** — both modes are always-on per CLAUDE.m
 
 - `cross-tool-integration.md` — how Claude Code talks to Codex CLI and Antigravity CLI (agy)
 - `upgrades-since-jan-2026.md` — delta vs the upstream superpowers snapshot
-- `~/.claude/skills/_meta/hard-rules-checklist.md` — actual checklist file
 - `~/.claude/skills/research-for-skills/cross-tool-portability/` — cross-CLI authoring rules

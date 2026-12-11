@@ -156,7 +156,7 @@ class _StateFixture:
             fn.AGY_ROSTER.write_text(raw, encoding="utf-8")
             return
         doc = {"schema": "agy-models.v1", "fetched_at": fetched_at, "agy_version": "1.2.2",
-               "models": ["gemini-4-argon-high", "gemini-4-argon-medium", "gemini-3.1-pro-high"]}
+               "models": ["gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-3.1-pro-high"]}
         fn.AGY_ROSTER.write_text(json.dumps(doc), encoding="utf-8")
 
     def pins(self, pins=None, raw=None):
@@ -520,7 +520,7 @@ class TestSeatModelIsolation(unittest.TestCase):
             sf.inventory({"codex": True, "agy": True})
             sf.codex_roster()
             sf.agy_roster(fetched_at="2026-05-20T00:00:00Z")
-            sf.pins({"agy": "gemini-4-argon-high"})
+            sf.pins({"agy": "gemini-4-hydrogen-high"})
             sf.tops({"codex": {"top": "gpt-6-astra", "previous": "gpt-5.6-sol",
                                "changed_at": "2026-06-05T10:00:00Z"}})
             sf.quota(42, 7)
@@ -530,7 +530,7 @@ class TestSeatModelIsolation(unittest.TestCase):
                     mock.patch.object(socket, "socket", side_effect=boom):
                 digest = _digest()
         self.assertIn("model-roster: codex top gpt-5.6-sol → gpt-6-astra", digest)
-        self.assertIn("seat-model freeze: agy=gemini-4-argon-high", digest)
+        self.assertIn("seat-model freeze: agy=gemini-4-hydrogen-high", digest)
         self.assertIn("roster stale: agy (fetched 2026-05-20, older than 7d)", digest)
         self.assertIn(f"codex-roster: {_LISTED_CODEX} models, cache fetched 2026-06-04, client 0.154.0", digest)
         self.assertIn("codex-quota: 5h 42% · weekly 7% (fresh)", digest)
@@ -541,7 +541,7 @@ class TestSeatModelIsolation(unittest.TestCase):
             sf.inventory({"codex": True, "agy": True})
             sf.codex_roster()
             sf.agy_roster()
-            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
             sf.tops({"codex": {"top": "gpt-5.6-sol", "previous": None, "changed_at": None}})
             sf.quota(10, 5)
             before = _tree_hashes(Path(td))
@@ -660,39 +660,39 @@ class TestTopChangeAnnouncement(unittest.TestCase):
     def test_agy_shape(self):
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.agy_roster()
-            sf.tops({"agy": {"top": "gemini-4.9-argon", "previous": "gemini-4-argon",
+            sf.tops({"agy": {"top": "gemini-4.9-hydrogen", "previous": "gemini-4-hydrogen",
                              "changed_at": "2026-06-05T10:00:00Z"}})
-            self.assertIn("model-roster: agy top gemini-4-argon → gemini-4.9-argon "
+            self.assertIn("model-roster: agy top gemini-4-hydrogen → gemini-4.9-hydrogen "
                           "(auto-followed; level and timeout from role row)", _digest())
 
-    def test_the_flash_to_argon_family_change_is_announced_once(self):
-        """#367 (Sol C9): seat_model replaces a recorded flash incumbent with the argon family; the
+    def test_the_flash_to_hydrogen_family_change_is_announced_once(self):
+        """#367 (Sol C9): seat_model replaces a recorded flash incumbent with the hydrogen family; the
         digest announces that change in one episode and never re-arms it."""
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.agy_roster()
-            sf.tops({"agy": {"top": "gemini-4-argon", "previous": "gemini-3.8-flash",
+            sf.tops({"agy": {"top": "gemini-4-hydrogen", "previous": "gemini-3.8-flash",
                              "changed_at": "2026-10-21T10:00:00Z"}})
             seen = []
             for when in (_NOW, _NOW + timedelta(hours=1), _NOW + timedelta(hours=2),
                          _NOW + timedelta(days=30)):
                 digest, ack = fn.build_digest(_TODAY, when)
                 fn.save_ack(ack)
-                seen.append(bool(digest and "model-roster: agy top gemini-3.8-flash → gemini-4-argon" in digest))
+                seen.append(bool(digest and "model-roster: agy top gemini-3.8-flash → gemini-4-hydrogen" in digest))
             # one episode (the same session-start window as every TOP change), never re-armed
             self.assertEqual(seen, [True, True, False, False])
 
     def test_change_caused_by_a_freeze_is_not_called_auto_followed(self):
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.codex_roster()
-            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
             sf.tops({"codex": {"top": "gpt-5.6-sol", "previous": "gpt-6-astra",
                                "changed_at": "2026-06-05T10:00:00Z"},
-                     "agy": {"top": "gemini-4-argon", "previous": "gemini-4.9-argon",
+                     "agy": {"top": "gemini-4-hydrogen", "previous": "gemini-4.9-hydrogen",
                              "changed_at": "2026-06-05T10:00:00Z"}})
             digest = _digest()
             self.assertIn("model-roster: codex top gpt-6-astra → gpt-5.6-sol (freeze pin; "
                           "timeout from tier floor; trial cohort closed)", digest)
-            self.assertIn("model-roster: agy top gemini-4.9-argon → gemini-4-argon (freeze pin; "
+            self.assertIn("model-roster: agy top gemini-4.9-hydrogen → gemini-4-hydrogen (freeze pin; "
                           "level and timeout from role row)", digest)
             self.assertNotIn("auto-followed", digest)
 
@@ -733,18 +733,18 @@ class TestFreezeSegment(unittest.TestCase):
     def test_active_freezes_always_shown(self):
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.codex_roster()
-            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+            sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
             for _ in range(5):   # always-on: never capped by the dedup
                 digest, ack = fn.build_digest(_TODAY, _NOW)
                 fn.save_ack(ack)
-                self.assertIn("seat-model freeze: codex=gpt-5.6-sol, agy=gemini-4-argon-high", digest)
+                self.assertIn("seat-model freeze: codex=gpt-5.6-sol, agy=gemini-4-hydrogen-high", digest)
 
     def test_agy_only_after_codex_pin_removed(self):
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.codex_roster()
-            sf.pins({"agy": "gemini-4-argon-high"})
+            sf.pins({"agy": "gemini-4-hydrogen-high"})
             digest = _digest()
-            self.assertIn("seat-model freeze: agy=gemini-4-argon-high", digest)
+            self.assertIn("seat-model freeze: agy=gemini-4-hydrogen-high", digest)
             self.assertNotIn("codex=", digest)
 
     def test_no_pins_file_is_silent(self):
@@ -766,17 +766,17 @@ class TestFreezeSegment(unittest.TestCase):
             sf.pins({"codex": "gpt-9-imaginary", "agy": "gemini-3.1-pro-high"})
             digest = _digest()
             self.assertIn("codex=gpt-9-imaginary (INVALID: not in roster)", digest)
-            self.assertIn("agy=gemini-3.1-pro-high (INVALID: not agy family argon)", digest)
+            self.assertIn("agy=gemini-3.1-pro-high (INVALID: not agy family hydrogen)", digest)
 
-    def test_a_flash_pin_is_flagged_invalid_after_the_argon_swap(self):
+    def test_a_flash_pin_is_flagged_invalid_after_the_hydrogen_swap(self):
         """#367: flash is no longer the agy family, so a surviving flash freeze is named INVALID."""
         with tempfile.TemporaryDirectory() as td, _StateFixture(Path(td)) as sf:
             sf.codex_roster()
             sf.pins({"agy": "gemini-3.8-flash-high"})
-            self.assertIn("agy=gemini-3.8-flash-high (INVALID: not agy family argon)", _digest())
-            sf.pins({"agy": "gemini-4-argon-high"})                       # CONTROL
+            self.assertIn("agy=gemini-3.8-flash-high (INVALID: not agy family hydrogen)", _digest())
+            sf.pins({"agy": "gemini-4-hydrogen-high"})                       # CONTROL
             digest = _digest()
-            self.assertIn("seat-model freeze: agy=gemini-4-argon-high", digest)
+            self.assertIn("seat-model freeze: agy=gemini-4-hydrogen-high", digest)
             self.assertNotIn("INVALID", digest)
 
     def test_hostile_pin_value_is_clipped_to_one_ascii_line(self):
@@ -1488,7 +1488,7 @@ class TestSeatModelLatency(unittest.TestCase):
         sf.rot(4)
         sf.codex_roster()
         sf.agy_roster()
-        sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-argon-high"})
+        sf.pins({"codex": "gpt-5.6-sol", "agy": "gemini-4-hydrogen-high"})
         sf.tops({"codex": {"top": "gpt-6-astra", "previous": "gpt-5.6-sol",
                            "changed_at": "2026-06-05T10:00:00Z"}})
         # a realistic sessions tree: 4 days x 3 rollouts of ~1.3 MiB each, all inside the meter's
@@ -2319,15 +2319,15 @@ class AgyRosterSwapSegment367(unittest.TestCase):
         return fn._roster_swap_finding(roster)[1]
 
     def test_family_and_level_moves_are_named(self):
-        line = self._line({}, {"agy_family": "argon"})
-        self.assertIn("agy family flash→argon", line)
+        line = self._line({}, {"agy_family": "hydrogen"})
+        self.assertIn("agy family flash→hydrogen", line)
         levels = {"light": "low", "medium": "medium", "complex": "high"}
-        line = self._line({"agy_family": "argon"}, {"agy_family": "argon", "agy_level_by_size": levels})
+        line = self._line({"agy_family": "hydrogen"}, {"agy_family": "hydrogen", "agy_level_by_size": levels})
         self.assertIn("agy level by size light→low, medium→medium, complex→high", line)
         self.assertNotIn("agy family", line)
 
     def test_an_unmoved_agy_segment_is_silent(self):
-        same = {"agy_family": "argon", "agy_level_by_size": {"light": "low"}}
+        same = {"agy_family": "hydrogen", "agy_level_by_size": {"light": "low"}}
         self.assertNotIn("agy", self._line(same, same).split(" — ")[0])
 
 

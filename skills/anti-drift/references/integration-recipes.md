@@ -13,9 +13,8 @@ edit is unbacked state the next install refreshes or refuses to touch. Otherwise
 ```markdown
 ## Anti-drift discipline
 
-Read `~/.claude/skills/_meta/hard-rules-checklist.md` at the start of every session
-and again at every decision checkpoint. After 50+ tool calls in a session, re-read
-it explicitly before:
+These rules load at session start. After 50+ tool calls in a session, re-read
+them explicitly before:
 - Spawning any sub-agent
 - Claiming any task complete
 - Making any destructive change (rm, force push, drop table, deploy)
@@ -43,7 +42,7 @@ Add to `~/.claude/settings.json`:
         "hooks": [
           {
             "type": "command",
-            "command": "test $(date +%s) -gt $(stat -c %Y /tmp/last-anti-drift-check 2>/dev/null || echo 0) && expr $(date +%s) - $(stat -c %Y /tmp/last-anti-drift-check 2>/dev/null || echo 0) -gt 600 && head -25 ~/.claude/skills/_meta/hard-rules-checklist.md && touch /tmp/last-anti-drift-check"
+            "command": "test $(date +%s) -gt $(stat -c %Y /tmp/last-anti-drift-check 2>/dev/null || echo 0) && expr $(date +%s) - $(stat -c %Y /tmp/last-anti-drift-check 2>/dev/null || echo 0) -gt 600 && head -25 ~/.claude/CLAUDE.md && touch /tmp/last-anti-drift-check"
           }
         ]
       }
@@ -52,7 +51,7 @@ Add to `~/.claude/settings.json`:
 }
 ```
 
-This re-injects the top of the hard-rules-checklist every 10 minutes when a destructive
+This re-injects the top of the global rules every 10 minutes when a destructive
 tool is called. Adjust the interval and matcher to your tolerance for noise.
 
 ## Recipe 3: Per-skill checkpoint integration
@@ -111,7 +110,7 @@ template that the anti-drift skill auto-creates:
 - [ ] sub-task 2
 
 ## Active constraints
-- (from hard-rules-checklist.md, scoped to this task)
+- (from `~/.claude/CLAUDE.md`, scoped to this task)
 
 ## Failed approaches (do not retry)
 - approach X: failed because Y

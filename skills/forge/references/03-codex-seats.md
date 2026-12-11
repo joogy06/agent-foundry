@@ -1,6 +1,6 @@
 # Forge reference — codex seats
 
-Checklist step 6 — previous: step 5b, the hard rules checkpoint; next: step 7, present design.
+Checklist step 6 — previous: step 5, the skill gap check; next: step 7, present design.
 When this file is read, return to the SKILL.md checklist.
 
 The same seat recipe serves the escalation seat (`references/05-escalation.md`) and the codex reviewer of the advisory code review (`references/10-close-out.md`); both cite this file's rules as "above". The agy stdin rule this file mentions is in `references/04-agy-and-converge.md`.
@@ -13,9 +13,9 @@ The same seat recipe serves the escalation seat (`references/05-escalation.md`) 
   - The bash block: size read, the `codex_top_seat` source-and-guard preamble, the challenger brief, the approach-explorer brief, the research lookup
   - Plugin vs guarded call
 
-#### Spawning Codex Agents (ALWAYS — in parallel with Claude agents)
+#### Spawning Codex Agents (Medium and Complex, in parallel with the other seats)
 
-Check Codex availability first (step 4b). If unavailable, skip Codex agents and note the gap.
+Check Codex availability first (step 4b). If unavailable, skip the Codex seats and note the gap. Medium runs the challenger only; Complex runs the challenger and the approach explorer. The research lookup runs at either size when the task needs current information.
 
 **The guarded seat call is the ONLY path for the challenger, the approach explorer and the escalation seat (#282 R7).** Each is a protected, budgeted codex seat — the challenger and explorer are `consultant_main` (the codex std tier @ `xhigh`, since the astra reserve), the escalation seat is `escalation` (codex TOP @ `max`) — so each runs through `codex_top_seat` below: `seat_model.py argv --use` admits the call against this cycle's budget and pins its model and effort, `seat_model.py timeout` gives its timeout, and `codex_quota.py classify` decides retry, substitution or gap. Nothing else pins, meters or substitutes those seats. The research lookup is `consultant_support`, the plain `seat_model.py argv` pin further below.
 
@@ -62,7 +62,7 @@ if ! declare -F codex_top_seat >/dev/null; then
   exit 1
 fi
 
-# Codex Challenger (runs simultaneously with Claude challenger)
+# Codex Challenger (every Medium and Complex round; on Complex alongside the Claude challenger)
 # <!-- spawn-brief.v1 id=forge.challenger-codex -->
 cat > "$CODEX_WORK/brief-challenger.md" << 'BRIEF'
 # Challenger Review Brief
@@ -77,6 +77,8 @@ Non-goals: [OUT OF SCOPE]; no file changes; no requirements beyond Done when.
 Open questions: none may be returned — decide, note the assumption, proceed.
 Done when: [SUCCESS CRITERIA / DW-n] — each approach has at most 5 ranked non-critical findings (zero is valid) plus an overflow list of critical/major ones.
 Stop when: every approach is reviewed, or your budget stops the search (then say coverage is incomplete).
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s (this seat's timeout), counted from when you start; finish early if done.
 Focus on: scalability, security, maintainability, edge cases, operational complexity.
 For each issue: Severity (critical/major/minor/nit), What's wrong, Why it matters, How to fix.
 Rank overall design: strong / acceptable / needs-rework / reject.
@@ -87,7 +89,7 @@ BRIEF
 codex_top_seat challenger consultant_main challenger "$FORGE_SIZE" "" \
   "$CODEX_WORK/brief-challenger.md" "$CODEX_WORK/challenger.md" -C "$PROJECT_DIR" -s read-only &
 
-# Codex Second Opinion / Approach Explorer: consultant_main, the round's one repo-exploring `consult`
+# Codex Second Opinion / Approach Explorer (COMPLEX only): consultant_main, the round's one repo-exploring `consult`
 # <!-- spawn-brief.v1 id=forge.explorer-codex -->
 cat > "$CODEX_WORK/brief-approach.md" << 'BRIEF'
 You are exploring approaches for [TASK].
@@ -97,6 +99,8 @@ Non-goals: [OUT OF SCOPE]; no file changes.
 Open questions: none may be returned — decide, note the assumption, proceed.
 Done when: each approach answers the four items below against [SUCCESS CRITERIA / DW-n].
 Stop when: the recommendation is written, or you are blocked (state the blocker).
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s (this seat's timeout), counted from when you start; finish early if done.
 Brief block: skills/_meta/spawn-brief.md
 Produce your top 2-3 recommended approaches with:
 1. How it works  2. Pros/cons  3. Effort estimate  4. Risks

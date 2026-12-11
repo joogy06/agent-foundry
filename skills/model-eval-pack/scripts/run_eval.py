@@ -4,7 +4,7 @@
 Stdlib only. Every case runs in a fresh scratch workspace; scoring is deterministic
 (no model grades another). Results: <out>/results.jsonl, <out>/scorecard.md, <out>/raw/.
 
-  python3 run_eval.py --model gemini-4-argon-high --model claude:consultant_main \\
+  python3 run_eval.py --model gemini-4-hydrogen-high --model claude:consultant_main \\
       --category deliberation --repeat 3
 
 A `--model` value may carry a provider prefix: `agy:<slug>`, `codex:<role>`, `claude:<role>`.
@@ -334,6 +334,9 @@ def _status_for(rc: int) -> str:
     return "ok" if rc == 0 else ("timeout" if rc == -1 else "error")
 
 
+AGY_QUOTA_RE = re.compile(r"RESOURCE_EXHAUSTED|Individual quota reached|\"error_code\":\s*429")
+
+
 class AgyProvider:
     """Antigravity CLI. Flags before -p, prompt last, stdin closed (host agy rules).
 
@@ -362,7 +365,12 @@ class AgyProvider:
     def run(self, model: Model, mode: str, prompt: str, cwd: Path, timeout: int,
             stdin_file: Path | None = None) -> CallResult:
         out, err, rc = call(self.argv(model.slug, mode, prompt), cwd, timeout, stdin_file)
-        return CallResult(out, err, rc, _status_for(rc))
+        status = _status_for(rc)
+        # The account's quota (429 RESOURCE_EXHAUSTED) is a gap in the run, not a model failure:
+        # left as "error" it scored as a fail (2026-12-02 eval: 81 of Carbon's 117 calls).
+        if status == "error" and AGY_QUOTA_RE.search(err or ""):
+            status = "skipped_quota"
+        return CallResult(out, err, rc, status)
 
 
 class ClaudeProvider:

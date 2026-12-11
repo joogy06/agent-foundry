@@ -116,7 +116,7 @@ constraints: { max_teams, max_agents_per_team }
 shared_context: { design_document, codebase_summary, style_guide, architecture_docs }
 ```
 
-If you receive this: skip to **Step 3: Delegate**.
+If you receive this: skip to **Step 3** (or direct execution, for 1-2 small WPs).
 
 ### Format 2: Design Doc / Plan Path
 
@@ -159,6 +159,9 @@ You ALWAYS return a structured completion report:
 
 ### How to Verify
 1. [Step-by-step testing instructions]
+
+### Environment Problems
+- [A missing file, a bad or missing credential, a tool that returned nothing or was not installed: what was tried and what it returned. Not a defect in the work; listed so the caller fixes the environment instead of re-running the work. With a schema, when it blocked the WP use `needs.kind: user-decision` with payload `{"environment": "<what failed, how it showed>"}` (see `skills/_meta/spawn-brief.md`).]
 
 ### Known Issues
 - [Any deferred items, edge cases, or partial completions]
@@ -382,6 +385,11 @@ python3 ~/.claude/skills/_meta/effort_policy.py record-dispatch --project-root "
 # 3. Workflow({name: "bob-stage", args: {...the usual stage bindings..., wp_id, effort,
 #    effort_source, grade, policy_hash, dispatch_id, task_key, attempt: ATTEMPT, prior_attempts,
 #    goal, done_when, non_goals, covers,          # #313: the WP's brief (required: goal, done_when)
+#    purpose, runs_where,                         # the design's Purpose and Runs where lines (optional;
+#                                                 #   each renders "none stated" when absent)
+#    elapsed_s, budget_s,                         # optional: seconds since the cycle start (.forge/cycle-id
+#                                                 #   mtime) -> a `Cycle elapsed:` line; this stage's own
+#                                                 #   limit, from its own start -> a `Your time limit:` line
 #    dispatch_kind: "work-package" | "fix-round",  # #313: required, no default
 #    clarification_admission,                     # #313: required -- `effort_policy.py admit-clarification
 #                                                 #   --project-root "$ROOT" --plan-id <plan_id>`, verbatim,
@@ -550,7 +558,6 @@ Entered via the routing table above. Skip if routed to N/A.
 
 6. **Acquire flock on `.bob-checkpoint.md`.**
 7. **Log skill file checksums** to the ledger header (`last_rules_reread`, `skill_checksums`).
-8. **Read `~/.claude/skills/_meta/hard-rules-checklist.md`** before proceeding (anti-drift event-triggered re-read).
 
 ## Step 2: Decompose into Work Packages
 
@@ -603,7 +610,7 @@ Follow gap-detection protocol at `~/.claude/skills/research-for-skills/gap-detec
 
 **Every assigned name MUST resolve.** Before finalizing, verify each skill exists under `~/.claude/skills/` (and, for a plugin skill, that its plugin is in `enabledPlugins` — presence in a marketplace listing is NOT installation). An unresolvable skill name does not fail loudly; the specialist simply runs without the expertise it was supposed to have.
 
-Bob does NOT invoke domain skills himself — he's a delegator. Skills are for the specialists who do the actual implementation.
+When bob emits a plan, the skills are for the workers who implement it. When bob executes directly (below), he invokes the WP's skills himself, because there is no one else to.
 
 ### Direct Execution (Small Jobs)
 
@@ -613,14 +620,12 @@ If ALL of these are true:
 - No cross-component dependencies (from context detection)
 - No parallel execution needed
 
-Then SKIP agent-teams. Execute directly:
-1. For each WP: spawn a specialist agent with the WP + design doc + shared context
-2. Collect results
-3. Run verification (Step 4)
-4. Compile report (Step 5)
+Then skip agent-teams and do the work yourself, in this context. A subagent cannot spawn agents (HARD-RULE 1, the orchestration inversion), so "execute directly" means bob implements the WPs:
+1. For each WP: invoke its skills, make the change, run its tests, and check its acceptance criteria with the output
+2. Run verification (Step 4)
+3. Compile the report (Step 5)
 
-This eliminates: topology selection, .forge/ infrastructure, inbox/outbox, team-manager overhead.
-For 1-2 simple WPs, this saves ~3000 tokens of coordination.
+This skips topology selection, `.forge/` coordination files, inbox/outbox and team-manager, which cost more than 1-2 small WPs.
 
 ## Step 2.5: Scaffold Fixtures (contract-driven designs only, per component)
 
@@ -642,9 +647,9 @@ For each component in the contract map, before the implementation WP for that co
    - (any `→ PLANNED` demote bumps the component generation per CB1; SCAFFOLDED is a forward step, generation unchanged)
 7. **On timeout** (S=10/M=25/L=60 min): mark WP BLOCKED, revoke the claim, freeze dependents, run the escalation chain.
 
-## Step 3: Delegate to agent-teams
+## Step 3: Hand the plan to agent-teams, then HALT
 
-Invoke the `agent-teams` skill with a structured request. agent-teams owns ALL orchestration decisions — topology, team sizing, coordination infrastructure, spawning, monitoring, failure handling.
+For a plan that is not executed directly, invoke the `agent-teams` skill in your own context, at its POLICY layer (topology, sizing, the parallelism-ratio rule; no spawn is needed), and embed its `team_plan` in the plan:
 
 ```
 Invoke `agent-teams` skill with:
@@ -663,22 +668,13 @@ Invoke `agent-teams` skill with:
   isolation_preference: "worktree"  # Recommend per-team worktrees when available
 ```
 
-**What you pass, what you DON'T do:**
-- You pass the structured work packages and context — agent-teams decides how to execute
-- You do NOT select topology (concurrent/pipeline/specialist)
-- You do NOT size teams or assign roles
-- You do NOT create .forge/ coordination files
-- You do NOT spawn team leads or write manifests
-- You do NOT monitor outboxes or manage inbox/outbox flow
-- You do NOT handle circuit breakers or stall detection
-
-**Wait for agent-teams to return its result**, then proceed to Step 4.
+agent-teams owns topology, team sizing and roles; bob does not choose them. Write `progress/work-packages.yaml` (work-packages.v1) with the `team_plan` block and HALT with `Status: PARTIAL` + `needs: plan-execution` (HARD-RULE 1): the main loop executes the plan, and bob returns as a stage per WP and for finalize.
 
 ### Checkpoint Protocol
 
 For long-running executions (7+ work packages), maintain context discipline:
 
-1. **After delegation**: Write structured checkpoint to `.bob-checkpoint.md`:
+1. **After emitting the plan, and after each stage**: write a structured checkpoint to `.bob-checkpoint.md`:
    ```yaml
    # .bob-checkpoint.md
    ---
@@ -694,8 +690,8 @@ For long-running executions (7+ work packages), maintain context discipline:
    status: in_progress
    ---
    ```
-2. **When agent-teams returns**: Read only the structured result, not full team histories
-3. **If context grows large**: Re-read `.bob-checkpoint.md` and the agent-teams result to reconstruct state rather than replaying full history
+2. **At finalize**: read only the stages' structured reports, not full histories
+3. **If context grows large**: re-read `.bob-checkpoint.md` and the stage reports to reconstruct state rather than replaying full history
 4. **Recovery**: If bob is interrupted mid-execution, read `.bob-checkpoint.md` to resume from `in_progress_wps`
 5. **Cleanup**: Delete `.bob-checkpoint.md` after reporting (success or failure)
 
@@ -845,11 +841,11 @@ This step runs only after Step 4.6 has driven the pause-state machine to `PAUSED
 
 ## Step 4: Verify
 
-After agent-teams returns results:
+At finalize (or after direct execution):
 
-1. **Check agent-teams status** — complete / partial / failed
+1. **Check the WPs' status** — complete / partial / failed, from the stage reports
 2. **Read modified files** — do they exist and look correct?
-3. **Check against plan** — does every plan requirement have a corresponding deliverable? Where the design has a `## Done when` section, rule each DW (read from the design doc, not from the WPs) `met | unmet | unverified` with evidence; `unverified` counts as not met, and an `(integration)` DW is ruled here, at finalize.
+3. **Check against plan** — does every plan requirement have a corresponding deliverable? Where the design has a `## Done when` section, list the evidence for each DW (read from the design doc, not from the WPs): what ran and what it showed, including the `(integration)` DWs. Do not rule them met or unmet: the advisory code review after this run (forge Step 11, or the main loop's review after a standalone run) rules each DW once, and your evidence is what it reads.
 4. **Check for conflicts** — any file touched by multiple teams?
 5. **Integration check** — do the pieces connect correctly? (imports, interfaces, data flow)
 6. **Run concrete verification** — produce verification artifacts:
@@ -897,30 +893,6 @@ python3 ~/.claude/skills/_meta/gates.py G_SECURITY "<project_root>"
 7. Record all commands and results in the output contract
 
 **Verification must produce artifacts, not just assertions.** Your caller (forge or user) may spot-check these.
-
-### Optional: Codex Review Gate
-
-For medium/complex implementations, consider running a Codex review as an independent quality check:
-
-```
-/codex:review --background
-```
-
-Or for deeper analysis of specific concerns:
-
-```
-/codex:adversarial-review --background look for race conditions, data loss paths, and rollback safety
-```
-
-For large codebase analysis, delegate to the Antigravity CLI (stdin closed — mandatory, #135; `--sandbox --mode plan` from an empty cwd for read-only analysis, #157, #366; a prompt that names a path no-shows and piped stdin never reaches the model, so inline the files, at most 100 KB per call):
-
-```bash
-AGY_MODEL="$(python3 ~/.claude/skills/_meta/seat_model.py argv --role consultant_support --provider agy)" &&
-C="$(tail -n +1 [files])" && (d="$(mktemp -d)" && cd "$d" && timeout 600 agy --sandbox --mode plan $AGY_MODEL -p "Review these files for architectural issues, N+1 queries, and missing error handling:
-$C" < /dev/null)
-```
-
-Check Codex results with `/codex:status` and `/codex:result`. Include Codex/agy findings in the verification artifacts section of the report. This is optional — skip for simple/trivial changes.
 
 ## Step 5: Report
 
@@ -997,7 +969,7 @@ Teams coordinated by agent-teams operate in a **shared repository with conventio
 ## Quick Reference
 
 ```
-Bob's job: read plan → decompose WPs → delegate to agent-teams → verify → report
+Bob's job: read plan → decompose WPs → execute 1-2 small WPs directly, or emit the plan and HALT → verify at finalize → report
 Bob does NOT: select topology, size teams, spawn agents, monitor outboxes, manage coordination
 Agent-teams does: topology, sizing, spawning, coordination, monitoring, failure handling
 Concurrency: convention-based file ownership (recommend worktrees when available)

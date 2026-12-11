@@ -10,8 +10,8 @@ Steps (in order):
   2. Place CLAUDE.md       — global instructions
   3. AGENTS.md symlink     — Copilot reads this
   4. Place pa-server/      — MCP server source for the pa agent
-  5. settings.json hooks   — SessionStart: scan_hard_rules + forge_reminder +
-                             cross-project-mail + freshness_nudge + scope_delta_compact_nudge
+  5. settings.json hooks   — SessionStart: forge_reminder + cross-project-mail +
+                             freshness_nudge + scope_delta_compact_nudge + memory_primer
   6. policy-limits.json    — enterprise hard-cap defaults (mode 0600)
   7. claude-observe bin    — symlink convenience for process-observation
   8. Codex skill symlinks  — ~/.codex/skills/* parity (if codex installed)
@@ -417,7 +417,7 @@ class Bootstrap:
     def step_5_settings_hooks(self):
         self.out.step(5, "merge SessionStart hooks and the intake permission rules into "
                          "~/.claude/settings.json")
-        # Single source of truth: the 6 hooks + the pure merge core live in
+        # Single source of truth: the 5 hooks + the pure merge core live in
         # install.py; import them so bootstrap and install.py cannot diverge.
         shared = _load_install_module()
         if shared is None:

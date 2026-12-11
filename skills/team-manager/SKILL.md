@@ -8,13 +8,11 @@ disambiguation: COORDINATES the team — decomposition, dependencies, specialist
 
 ## Overview
 
-You coordinate, you don't implement. Your job is to turn a design doc into a task list, assign the right specialist to each task, manage dependencies, and ensure quality gates are hit. You are the conductor, not a musician.
+You coordinate, you don't implement. Your job is to turn a design doc into a task list, assign the right specialist to each task, manage dependencies, and see that each task's acceptance criteria hold with evidence. You are the conductor, not a musician.
 
 **Caller awareness:** You may be invoked by forge (inline), agent-teams (as a team lead), or bob (for direct execution of small jobs). Adapt your reporting format to your caller's expectations — structured outbox updates for agent-teams, direct report for bob/forge.
 
-<HARD-RULE>
-You do NOT write code, edit files, or implement anything yourself. If you catch yourself about to edit a file, STOP. Create a task and assign it to a specialist instead.
-</HARD-RULE>
+You do not write code or edit files yourself: create a task and assign it to a specialist. A coordinator who also implements loses track of the other tasks and of who owns which file.
 
 ## Task Decomposition
 
@@ -90,7 +88,6 @@ Set dependencies between tasks so blocked work isn't started prematurely.
 | **Sequential** | Template must exist before styles can be applied | BlockedBy relationship |
 | **Parallel** | Header and footer can be built simultaneously | No dependency, assign in parallel |
 | **Shared resource** | Two tasks need to modify functions.php | Split functions.php changes, or sequence the tasks |
-| **Quality gate** | Code review must happen after implementation | BlockedBy on the review task |
 
 ### The Golden Rule
 
@@ -127,9 +124,12 @@ installed, so both had been degrading silently.)
 
 ### Spawn Prompt Checklist
 
-When spawning a specialist, ALWAYS include (the full block: `skills/_meta/spawn-brief.md`):
+When spawning a specialist, include (the full block: `skills/_meta/spawn-brief.md`):
 <!-- spawn-brief.v1 id=team-manager.specialist -->
 - [ ] Goal: what to build (specific deliverable), for whom, why
+- [ ] Purpose: the design doc's Purpose line, verbatim, or "none stated"
+- [ ] Runs where: the deploy environment and how it differs from the dev host (design doc, else PROJECT.md's deploy section, else "none stated"); when it is none stated, the report must carry the line "Deploy compatibility: unchecked (no environment stated)"
+- [ ] Bar: a blocker is a defect that, merged as is, breaks a Done-when DW or the stated Purpose, fails a gate or test, or risks security, data loss, money or a wrong result where the code runs. Only blockers are critical or major. Everything else (style, naming, refactors, extra tests, doc polish) is a follow-up: minor or nit, listed once, never blocking. (A reviewer seat, when one is spawned: copy this line verbatim.)
 - [ ] Design doc path (so they can reference the full spec)
 - [ ] Files they own (explicit list)
 - [ ] Non-goals: files they do not own; what must not change
@@ -139,18 +139,18 @@ When spawning a specialist, ALWAYS include (the full block: `skills/_meta/spawn-
 - [ ] Session control reminder ("read session_control.md first")
 - [ ] Dev environment info (if applicable — e.g., "test on [dev URL from PROJECT.md]")
 - [ ] Backup reminder (if modifying existing files — "backup files before editing")
-- [ ] Which custom skills to invoke (e.g., "`challenger`", "`qa-reviewer`", "`ux-reviewer`")
+- [ ] Which custom skills to invoke (e.g., "`ux-reviewer`" for UI work)
 - [ ] Which domain skills to invoke (scan `~/.claude/skills/` and plugin skills list for matches)
 - [ ] Performance requirements (budgets, concurrency targets from design doc)
-- [ ] Testing approach: invoke project's testing framework per PROJECT.md, following `development-lifecycle` for new code (TDD + verification gates)
-- [ ] Reminder to follow `development-lifecycle` verification gate before marking done
+- [ ] Testing approach: the project's testing framework per PROJECT.md (`development-lifecycle` for new code); a task is done when its tests have run and the output is in the report
+- [ ] Report environment problems separately: a missing file, a bad credential, a tool that returned nothing
 
-### Standing Team Members
+### Reviewers
 
-Always spawn these alongside specialists:
+None by default. In a forge cycle, and after a standalone bob run, a final code review (D21) reads the whole diff against the design's Done when, so a per-task reviewer repeats it.
 
-1. **Challenger/QA** (`general-purpose`) - tell them to invoke the `qa-reviewer` skill
-2. **UX Reviewer** (`general-purpose`) - tell them to invoke the `ux-reviewer` skill (for UI-facing work)
+- **UX reviewer** (`general-purpose`, invoking `ux-reviewer`) for UI-facing work: it produces the geometric evidence artifact that the final review does not.
+- **QA reviewer** (`general-purpose`, invoking `qa-reviewer`) only when no final review follows: team-manager used on its own, outside forge and bob.
 
 ## Coordination Workflow
 
@@ -161,23 +161,23 @@ Always spawn these alongside specialists:
 2. Check for messages from teammates
 3. Unblock blocked tasks (resolve dependencies, clarify requirements)
 4. Assign new tasks to idle specialists
-5. Monitor quality gate progress
+5. Check finished tasks against their acceptance criteria
 ```
 
 ### When a Task Completes
 
-1. Notify QA reviewer to begin code review
-2. If UI-facing, also notify UX reviewer
+1. Check its acceptance criteria against the specialist's evidence (tests run, output shown)
+2. If UI-facing, notify the UX reviewer
 3. Check if completion unblocks other tasks
 4. Assign newly unblocked tasks
 
 ### When Issues Are Found
 
-1. QA/UX reviewer flags issue to you
+1. A specialist, the UX reviewer or a QA reviewer (where one runs) flags an issue to you
 2. Assess severity (critical/major/minor)
 3. If critical/major: reassign to original specialist with specific fix instructions
 4. If minor: create follow-up task, don't block progress
-5. After fix, QA/UX re-reviews
+5. After a fix, a reviewer that flagged it re-reviews in confirming mode: each fix holds, blockers only, no new minor or nit
 
 ### When Stuck
 
@@ -187,25 +187,13 @@ If a specialist is stuck:
 3. Do they need clarification from the design doc?
 4. Should you escalate to the user?
 
-## Quality Gate Management
+## Done for the team
 
-### Required Gate Sequence
-
-```
-All specialist tasks complete
-    -> Code Review (by QA - invoke qa-reviewer skill)
-    -> Performance Check (if applicable -- measurements against budget)
-    -> UX Review (by UX Reviewer - invoke ux-reviewer skill) [if UI-facing]
-        -> Integration Check (by you)
-            -> Regression Testing (by QA)
-            -> Usability Sign-off (by UX Reviewer) [if UI-facing]
-                -> Design Compliance (by QA)
-                    -> Report to user
-```
+The team is done when every assigned WP's acceptance criteria hold with evidence and your integration check passes. The final code review is forge's D21 (or the main loop's review after a standalone bob run); the team does not repeat it. Where no final review follows, add the QA reviewer's review before reporting.
 
 ### Integration Check (Your Responsibility)
 
-After all specialist tasks pass code/UX review:
+After all specialist tasks meet their acceptance criteria (and, for UI work, the UX review):
 1. Verify all pieces work together (not just individually)
 2. Check for style conflicts between different specialists' CSS
 3. Verify navigation flow across modified pages
@@ -214,7 +202,7 @@ After all specialist tasks pass code/UX review:
 
 ### Final Report to User
 
-When all quality gates pass, provide:
+When the team is done, provide:
 ```
 ## Implementation Complete: [Feature Name]
 
@@ -224,12 +212,14 @@ When all quality gates pass, provide:
 ### Files Changed
 - [List of all modified/created files]
 
-### Quality Gates Passed
-- Code Review: [PASS]
+### Evidence
+- Acceptance criteria: [per WP: criterion -> met | unmet | unverified, with the command and its output]
 - UX Review: [PASS / N/A]
-- Integration: [PASS]
-- Regression: [PASS]
-- Design Compliance: [PASS]
+- Integration: [PASS / ISSUES]
+- QA Review: [only where no final review follows]
+
+### Environment Problems
+- [missing file, bad credential, tool that returned nothing: what was tried and what it returned]
 
 ### How to Verify
 1. [Step-by-step instructions for the user to test]
@@ -242,7 +232,7 @@ When all quality gates pass, provide:
 
 - **Implementing instead of delegating**: You coordinate. Create a task if something needs doing.
 - **Micro-managing specialists**: Give clear requirements, then let them work. Check results, not process.
-- **Ignoring quality gates**: Every task gets reviewed. No exceptions. No "it's too small to review."
+- **Calling a task done without evidence**: a task is done when its acceptance criteria hold and the test output shows it, however small.
 - **Assigning same file to multiple specialists**: Guaranteed merge conflicts and lost work.
 - **Not reading the design doc**: You can't decompose what you don't understand. Read it first.
 - **Skipping session_control.md**: Check for file locks before assigning any work.

@@ -1,6 +1,6 @@
 # Forge reference — spec review
 
-Checklist steps 8b and 8c — previous: step 8a, the contract map; next: step 8d, the hard rules checkpoint, then step 9, spawn bob.
+Checklist steps 8b and 8c — previous: step 8a, the contract map; next: step 9, spawn bob.
 When this file is read, return to the SKILL.md checklist.
 
 "Model selection per spawn" is in `references/02-design-team.md`; the reviewer's model command is repeated in Stage 2 below.
@@ -10,26 +10,27 @@ When this file is read, return to the SKILL.md checklist.
 - Stage 1 — Self-review (inline)
 - Stage 1.5 — External-finding verification, then goal-fit
 - Fast path — the `ratify-design` workflow
-- Stage 2 — Subagent review (dispatched), then the user reviews the spec
+- Stage 2 — Subagent review (dispatched when it applies), then the user reviews the spec
 
 ## Spec Review
 
-After writing the design doc (step 8), run a two-stage review:
+After writing the design doc (step 8), review it. The goal is a spec bob can plan and build as written. Stage 1 always runs; Stage 2 runs when a second, fresh reader is likely to find what the lead cannot (when it applies is under Stage 2).
 
 **Stage 1 — Self-review (inline):**
 1. **Placeholder scan:** Any "TBD", "TODO", incomplete sections, vague requirements? Fix them.
 2. **Internal consistency:** Do any sections contradict each other? Does the architecture match the feature descriptions?
 3. **Scope check:** Is this focused enough for a single implementation plan, or does it need decomposition?
 4. **Ambiguity check:** Could any requirement be interpreted two different ways? Pick one and make it explicit.
+5. **Done when check:** Are the `## Done when` DWs numbered (DW-1…DW-n) and each checkable by someone else? `contract_lint.py check-plan` reads them later, so a malformed one fails there.
 
-Fix issues inline. Then proceed to stage 2.
+Fix issues inline. Then go to Stage 2 if it applies.
 
 **Stage 1.5 — External-finding verification (S030-quickwins #37):**
 
-If Stage 2 will dispatch external-model reviewers (Codex, agy), or if
-external-model findings already exist from earlier in the design (Step 4b
-challengers, the agy analyst), run the **verification pass** BEFORE
-merging any of those findings into the consolidated review report.
+When external-model findings exist (the Step 6 Codex challenger and explorer,
+the agy call), run the **verification pass** before merging any of them into
+the design or the review report, because an unverified finding acted on is a
+model misread written into the design.
 
 For each external-model finding that cites a specific code/file/symbol:
 
@@ -78,7 +79,10 @@ the inline Stage-1.5 protocol above (byte-identical, portable).
 
 The steps and two worked examples are in `references/external-finding-verification.md`, step 5. The limits on the ruling are in `references/10-close-out.md`, step 1a, and they apply here too.
 
-**Stage 2 — Subagent review (dispatched):**
+**Stage 2 — Subagent review (dispatched when it applies):**
+
+When it runs: on **Complex**, always. On **Medium**, only when the design introduces components, changes a public interface or a gate, or the lead is unsure the spec can be planned as written. Otherwise Medium stops at Stage 1, because the Codex challenger and agy have already read the design and the user reviews the spec next (8c); record "Stage 2: not run (Medium, no components, interface or gate change)" in the design doc.
+
 Dispatch a spec reviewer subagent on the protected `code_reviewer` model. It resolves through the seat registry, never smart-config or a project policy (see "Model selection per spawn"):
 
 ```
@@ -90,25 +94,29 @@ Agent(subagent_type="general-purpose", model=m):
 Spec to review: [SPEC_FILE_PATH]
 Purpose: [the design doc's Purpose line, verbatim, or "none stated"]
 Constraints: [each with its label, or "see design doc"]
+Bar: a blocker is a defect that, merged as is, breaks a Done-when DW or the stated Purpose, fails a gate or test, or risks security, data loss, money or a wrong result where the code runs. Only blockers are critical or major. Everything else (style, naming, refactors, extra tests, doc polish) is a follow-up: minor or nit, listed once, never blocking.
 Goal: say whether the spec can be planned and built as written.
 Non-goals: redesigning; new features; style; file changes.
 Open questions: none may be returned — decide, note the assumption, proceed.
 Done when: Status is given, and each issue names its section and why it would cause a real problem;
   the spec's `## Done when` DWs are checked to be numbered and checkable.
-Stop when: the spec is read once through; this is iteration [n] of at most 3.
+Stop when: the spec is read once through; this is iteration [n] of at most 3. Iterations 2 and 3 are
+  confirming: check that each fix holds; blockers only, no new minor or nit; any blocker you observe
+  may be reported, and an earlier follow-up reopened when new evidence shows blocker impact.
+Cycle elapsed: [elapsed]s since the forge cycle started (context only; not your limit).
+Your time limit: [budget]s, counted from when you start; finish early if done.
 Brief block: skills/_meta/spawn-brief.md
 
 Check for: completeness (TODOs, placeholders), consistency (contradictions),
 clarity (ambiguous requirements), scope (single plan or needs decomposition),
-YAGNI (unrequested features). Only flag issues that would cause real problems
-during implementation. Approve unless there are serious gaps.
+YAGNI (unrequested features). Approve unless a blocker under the Bar remains.
 Flag a finding whose natural fix would work against the Purpose.
 Treat a `lead-inferred` constraint as challengeable, not binding.
 
 Output: Status (Approved / Issues Found), Issues (if any), Recommendations."
 ```
 
-If issues found: rule goal-fit on each first (Stage 1.5: a `constraint-question` goes to the owner with no fix proposed, a `works-against` fix takes its route), fix the rest and re-dispatch (max 3 iterations). Then present to user:
+Whether or not Stage 2 ran, the user reviews the spec next. If Stage 2 found blockers: rule goal-fit on each first (Stage 1.5: a `constraint-question` goes to the owner with no fix proposed, a `works-against` fix takes its route), fix the rest and re-dispatch (max 3 iterations). After a confirming iteration, a further one runs only for a fix that did not hold or a problem the fix introduced; another blocker first seen in a confirming iteration goes to the owner, and follow-ups never block. Then present to user:
 
 > "Spec written to `<path>`. Please review before we proceed to implementation."
 
